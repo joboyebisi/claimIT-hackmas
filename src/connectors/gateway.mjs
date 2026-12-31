@@ -12,52 +12,62 @@ export const CONNECTOR_CATALOG = Object.freeze([
   {
     id: 'box',
     displayName: 'Box',
-    category: 'Receipt Dropzone & Approved Archive',
-    prizeBadge: 'Hack-mas Partner ($1,500)',
+    category: 'Document Vault & Policy',
+    authKind: 'OAuth 2.0',
     envOverride: 'SPRITE_GATEWAY_BOX_URL',
     defaultGatewayHint: 'http://sprite.internal/v1/gateway/box/default',
     defaultSetupUrl: 'https://fly.io/dashboard/job-oyebisi/sprites/connectors/new?type=box&sprite=claimit-hackmas',
-    role: 'Pull receipts from Box /ClaimIT/Inbox, sync company policy, and auto-file approved merged PDF packets back to Box.'
+    role: 'Import receipts from /ClaimIT/Inbox, sync company policy from /ClaimIT/Policies, auto-file approved PDF packets, and share Regulator Audit Rooms.'
+  },
+  {
+    id: 'resend',
+    displayName: 'Resend',
+    category: 'Transactional Email',
+    authKind: 'API Key (Off-Sprite)',
+    envOverride: 'SPRITE_GATEWAY_RESEND_URL',
+    defaultGatewayHint: 'http://sprite.internal/v1/gateway/resend/default',
+    defaultSetupUrl: 'https://fly.io/dashboard/job-oyebisi/sprites/connectors/new?type=resend&sprite=claimit-hackmas',
+    role: 'Dispatches onboarding welcomes, approver notifications, 48h SLA nudges, BEC fraud alerts, external guest OTP links, and remittance notices.'
   },
   {
     id: 'deepgram',
     displayName: 'Deepgram',
-    category: 'Voice Along the Journey',
-    prizeBadge: 'Hack-mas Partner (Startup Program)',
+    category: 'Voice Intelligence',
+    authKind: 'API Key (Off-Sprite)',
     envOverride: 'SPRITE_GATEWAY_DEEPGRAM_URL',
     defaultGatewayHint: 'http://sprite.internal/v1/gateway/deepgram/default',
     defaultSetupUrl: 'https://fly.io/dashboard/job-oyebisi/sprites/connectors/new?type=deepgram&sprite=claimit-hackmas',
-    role: 'Narrate context onto uploaded receipts or dictate claims (Nova-3 STT) and listen to 20s Approval Briefs (Aura-2 TTS).'
+    role: 'Voice context & expense capture along the submission journey (Nova-3) and 20-second Spoken Executive Approval Briefs (Aura-2).'
   },
   {
     id: 'pinecone',
     displayName: 'Pinecone',
-    category: 'Semantic Memory & Fraud Guard',
-    prizeBadge: 'Hack-mas Partner (AirPods Pro 3)',
+    category: 'Semantic Memory & Fraud',
+    authKind: 'API Key (Off-Sprite)',
     envOverride: 'SPRITE_GATEWAY_PINECONE_URL',
     defaultGatewayHint: 'http://sprite.internal/v1/gateway/pinecone/default',
     defaultSetupUrl: 'https://fly.io/dashboard/job-oyebisi/sprites/connectors/new?type=pinecone&sprite=claimit-hackmas',
-    role: 'Catches semantic duplicate receipts across employees, grounds policy answers with citations, and remembers merchant GL splits.'
+    role: 'Detects semantic duplicate receipts across employees, grounds policy answers with Box citations, and recalls recurring GL/split allocations.'
   },
   {
     id: 'workos',
     displayName: 'WorkOS',
-    category: 'Org-Chart Routing & Audit',
-    prizeBadge: 'Hack-mas Partner (M5Stack)',
+    category: 'Directory Sync & Audit',
+    authKind: 'Enterprise SSO / API',
     envOverride: 'SPRITE_GATEWAY_WORKOS_URL',
     defaultGatewayHint: 'http://sprite.internal/v1/gateway/workos/default',
     defaultSetupUrl: 'https://fly.io/dashboard/job-oyebisi/sprites',
-    role: 'Routes claims to your independent manager (Separation of Duties) and streams tamper-evident compliance audit events.'
+    role: 'Org-chart manager auto-routing, least-privilege RBAC group sync, Separation of Duties, and immutable compliance audit log streaming.'
   },
   {
     id: 'gemini',
     displayName: 'Google Gemini',
-    category: 'Optional Receipt Vision',
-    prizeBadge: 'Optional Vision Connector',
+    category: 'Receipt Vision OCR',
+    authKind: 'API Key (Off-Sprite)',
     envOverride: 'SPRITE_GATEWAY_GEMINI_URL',
     defaultGatewayHint: 'http://sprite.internal/v1/gateway/gemini/default',
     defaultSetupUrl: 'https://fly.io/dashboard/job-oyebisi/sprites/connectors/new?type=gemini&sprite=claimit-hackmas',
-    role: 'Optional multimodal vision OCR for uploaded receipt photos/PDFs (gracefully uses fast local pdf-lib extractor otherwise).'
+    role: 'Optional multimodal vision OCR for photographed receipts and multi-page PDFs (falls back seamlessly to local pdf-lib extraction).'
   }
 ]);
 
@@ -86,13 +96,9 @@ export class SpriteConnectorGateway {
     const envUrl = process.env[meta.envOverride]?.trim();
     if (envUrl) {
       const record = {
-        ...meta,
-        match: 'connected',
-        mode: 'LIVE_GATEWAY',
-        gatewayBaseUrl: envUrl.replace(/\/+$/, ''),
-        setupUrl: meta.defaultSetupUrl,
-        secretsOnSprite: 0,
-        checkedAt: new Date().toISOString()
+        ...meta, match: 'connected', mode: 'LIVE_GATEWAY',
+        gatewayBaseUrl: envUrl.replace(/\/+$/, ''), setupUrl: meta.defaultSetupUrl,
+        secretsOnSprite: 0, checkedAt: new Date().toISOString()
       };
       this.statusCache.set(providerId, record);
       return record;
@@ -104,40 +110,27 @@ export class SpriteConnectorGateway {
       const parsed = JSON.parse(stdout.trim());
       if (parsed?.match === 'connected' && parsed?.connector?.gateway_base_url) {
         const record = {
-          ...meta,
-          match: 'connected',
-          mode: 'LIVE_GATEWAY',
+          ...meta, match: 'connected', mode: 'LIVE_GATEWAY',
           gatewayBaseUrl: String(parsed.connector.gateway_base_url).replace(/\/+$/, ''),
           connectionId: parsed.connector.id ?? 'default',
           setupUrl: parsed.setup_url ?? meta.defaultSetupUrl,
-          secretsOnSprite: 0,
-          checkedAt: new Date().toISOString()
+          secretsOnSprite: 0, checkedAt: new Date().toISOString()
         };
         this.statusCache.set(providerId, record);
         return record;
       }
       const record = {
-        ...meta,
-        match: parsed?.match ?? 'available',
-        mode: 'SANDBOX_SIM',
-        gatewayBaseUrl: null,
-        setupUrl: parsed?.available?.[0]?.setup_url ?? meta.defaultSetupUrl,
-        secretsOnSprite: 0,
-        setupHint: `Click "Connect in Fly.io" to authorize "${providerId}" for this Sprite — zero keys touch disk.`,
-        checkedAt: new Date().toISOString()
+        ...meta, match: parsed?.match ?? 'available', mode: 'SANDBOX_SIM',
+        gatewayBaseUrl: null, setupUrl: parsed?.available?.[0]?.setup_url ?? meta.defaultSetupUrl,
+        secretsOnSprite: 0, checkedAt: new Date().toISOString()
       };
       this.statusCache.set(providerId, record);
       return record;
     } catch {
       const record = {
-        ...meta,
-        match: 'sandbox',
-        mode: 'SANDBOX_SIM',
-        gatewayBaseUrl: null,
-        setupUrl: meta.defaultSetupUrl,
-        secretsOnSprite: 0,
-        setupHint: `Guided Sandbox Mode. Connect "${providerId}" in Fly.io Dashboard to switch automatically to LIVE_GATEWAY.`,
-        checkedAt: new Date().toISOString()
+        ...meta, match: 'sandbox', mode: 'SANDBOX_SIM',
+        gatewayBaseUrl: null, setupUrl: meta.defaultSetupUrl,
+        secretsOnSprite: 0, checkedAt: new Date().toISOString()
       };
       this.statusCache.set(providerId, record);
       return record;
@@ -146,28 +139,16 @@ export class SpriteConnectorGateway {
 
   getStatusSnapshot() {
     return CONNECTOR_CATALOG.map(c => this.statusCache.get(c.id) ?? {
-      ...c,
-      match: 'sandbox',
-      mode: 'SANDBOX_SIM',
-      gatewayBaseUrl: null,
-      setupUrl: c.defaultSetupUrl,
-      secretsOnSprite: 0
+      ...c, match: 'sandbox', mode: 'SANDBOX_SIM', gatewayBaseUrl: null, setupUrl: c.defaultSetupUrl, secretsOnSprite: 0
     });
   }
 
   emitTrace({ provider, mode, method, gatewayUrl, statusCode, durationMs, summary }) {
     const trace = {
       traceId: `tr_${randomUUID().slice(0, 10)}`,
-      provider,
-      mode,
-      method,
-      gatewayUrl,
-      statusCode,
-      durationMs,
-      secretOnSprite: 0,
-      authHeaderSentBySprite: 'NONE (Injected by Fly.io Gateway)',
-      summary,
-      createdAt: new Date().toISOString()
+      provider, mode, method, gatewayUrl, statusCode, durationMs,
+      secretOnSprite: 0, authHeaderSentBySprite: 'NONE',
+      summary, createdAt: new Date().toISOString()
     };
     this.traces.unshift(trace);
     if (this.traces.length > 100) this.traces.length = 100;
@@ -201,41 +182,25 @@ export class SpriteConnectorGateway {
         const res = await this.fetchImpl(url, { method, headers: safeHeaders, body });
         const durationMs = Date.now() - started;
         const trace = this.emitTrace({
-          provider: providerId,
-          mode: 'LIVE_GATEWAY',
-          method,
-          gatewayUrl: url,
-          statusCode: res.status,
-          durationMs,
-          summary: summary || `${method} ${cleanPath}`
+          provider: providerId, mode: 'LIVE_GATEWAY', method, gatewayUrl: url,
+          statusCode: res.status, durationMs, summary: summary || `${method} ${cleanPath}`
         });
 
         if (res.ok) {
           const data = parseAs === 'buffer'
             ? Buffer.from(await res.arrayBuffer())
-            : parseAs === 'text'
-              ? await res.text()
-              : await res.json().catch(() => ({}));
+            : parseAs === 'text' ? await res.text() : await res.json().catch(() => ({}));
           return { ok: true, mode: 'LIVE_GATEWAY', statusCode: res.status, data, trace };
         }
         const errText = await res.text().catch(() => '');
-        if (!sandboxHandler) {
-          return { ok: false, mode: 'LIVE_GATEWAY', statusCode: res.status, error: errText.slice(0, 240), trace };
-        }
+        if (!sandboxHandler) return { ok: false, mode: 'LIVE_GATEWAY', statusCode: res.status, error: errText.slice(0, 240), trace };
       } catch (err) {
         const durationMs = Date.now() - started;
         this.emitTrace({
-          provider: providerId,
-          mode: 'LIVE_GATEWAY',
-          method,
-          gatewayUrl: url,
-          statusCode: 502,
-          durationMs,
-          summary: `${summary || cleanPath} (fallback: ${err.message})`
+          provider: providerId, mode: 'LIVE_GATEWAY', method, gatewayUrl: url,
+          statusCode: 502, durationMs, summary: `${summary || cleanPath} (fallback: ${err.message})`
         });
-        if (!sandboxHandler) {
-          return { ok: false, mode: 'LIVE_GATEWAY', statusCode: 502, error: err.message };
-        }
+        if (!sandboxHandler) return { ok: false, mode: 'LIVE_GATEWAY', statusCode: 502, error: err.message };
       }
     }
 
@@ -243,13 +208,8 @@ export class SpriteConnectorGateway {
     const data = sandboxHandler ? await sandboxHandler() : { simulated: true };
     const durationMs = Math.max(10, Date.now() - started);
     const trace = this.emitTrace({
-      provider: providerId,
-      mode: 'SANDBOX_SIM',
-      method,
-      gatewayUrl: simUrl,
-      statusCode: 200,
-      durationMs,
-      summary: summary || `${method} ${cleanPath}`
+      provider: providerId, mode: 'SANDBOX_SIM', method, gatewayUrl: simUrl,
+      statusCode: 200, durationMs, summary: summary || `${method} ${cleanPath}`
     });
     return { ok: true, mode: 'SANDBOX_SIM', statusCode: 200, data, trace };
   }

@@ -1,5 +1,5 @@
-// claimIT Sprite — Native Fly.io Sprite HTTP + SSE Agent Server
-// Supports real receipt uploads (PDF/JPG/PNG), Deepgram voice audio, Box vault, Pinecone memory, and WorkOS routing.
+// claimIT Enterprise Sprite — Native Fly.io Sprite HTTP + SSE Agent Server
+// Enterprise Setup, RBAC Onboarding, Resend Transactional Emails, Real Receipt Uploads, Box Vault, Deepgram Voice & Guest Portal.
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { SpriteDatabase } from './db.mjs';
 import { ClaimITAgentOrchestrator } from './agent/orchestrator.mjs';
 import { renderGuestPortalHtml } from './guest-portal.mjs';
+import { pseudonymizeSubjectPii } from './domain/compliance.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -59,7 +60,10 @@ export async function createClaimITServer({ dbPath } = {}) {
   await orchestrator.init();
 
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const proto = req.headers['x-forwarded-proto'] || 'http';
+    const host = req.headers.host || '127.0.0.1:8080';
+    const origin = `${proto}://${host}`;
+    const url = new URL(req.url ?? '/', origin);
     const path = url.pathname;
     const method = req.method ?? 'GET';
     const actorId = req.headers['x-actor-id'] || url.searchParams.get('actorId') || 'acct-alex';
@@ -78,7 +82,7 @@ export async function createClaimITServer({ dbPath } = {}) {
         const invite = orchestrator.state.guestInvitations.find(g => g.token === token);
         const claim = invite?.claimId ? orchestrator.state.claims.find(c => c.id === invite.claimId) : null;
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end(renderGuestPortalHtml(invite, claim));
+        res.end(renderGuestPortalHtml(invite, claim, orchestrator.state.entityName));
         return;
       }
 
@@ -109,43 +113,78 @@ export async function createClaimITServer({ dbPath } = {}) {
 
       if (method === 'GET' && path === '/api/connectors') {
         await orchestrator.gateway.discoverAll();
-        sendJson(res, 200, {
-          runningOnSprite: orchestrator.gateway.runningOnSprite,
-          secretsOnSprite: 0,
-          connectors: orchestrator.gateway.getStatusSnapshot(),
-          traces: orchestrator.gateway.getRecentTraces(30)
-        });
+        sendJson(res, 200, { runningOnSprite: orchestrator.gateway.runningOnSprite, secretsOnSprite: 0, connectors: orchestrator.gateway.getStatusSnapshot(), traces: orchestrator.gateway.getRecentTraces(30) });
         return;
       }
 
-      // Real Receipt File Upload (PDF / JPG / PNG)
-      if (method === 'POST' && path === '/api/claims/upload') {
+      // Enterprise Setup & Cost Centres
+      if (method === 'POST' && path === '/api/setup') {
+        sendJson(res, 200, await orchestrator.updateEnterpriseSetup(actorId, await readJson(req)));
+        return;
+      }
+      if (method === 'POST' && path === '/api/setup/cost-centres') {
+        sendJson(res, 200, await orchestrator.upsertCostCentre(actorId, await readJson(req)));
+        return;
+      }
+
+      // People, RBAC Onboarding & Delegations
+      if (method === 'POST' && path === '/api/people/invite') {
+        sendJson(res, 200, await orchestrator.inviteEmployee(actorId, await readJson(req)));
+        return;
+      }
+      const roleMatch = path.match(/^\/api\/people\/([^/]+)\/roles$/);
+      if (method === 'PATCH' && roleMatch) {
         const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.uploadReceipts(actorId, body));
+        sendJson(res, 200, await orchestrator.updateUserRoles(actorId, decodeURIComponent(roleMatch[1]), body.roles));
+        return;
+      }
+      if (method === 'POST' && path === '/api/people/delegations') {
+        sendJson(res, 200, await orchestrator.createDelegation(actorId, await readJson(req)));
+        return;
+      }
+      if (method === 'POST' && path === '/api/people/delegations/revoke') {
+        const body = await readJson(req);
+        sendJson(res, 200, await orchestrator.revokeDelegation(actorId, body.delegationId));
         return;
       }
 
-      // Agent Chat & Voice Along the Journey
+      // Bank Profile & BEC Verification
+      if (method === 'POST' && path === '/api/bank-profile') {
+        sendJson(res, 200, await orchestrator.updateBankProfile(actorId, await readJson(req)));
+        return;
+      }
+      if (method === 'POST' && path === '/api/bank-profile/verify') {
+        const body = await readJson(req);
+        sendJson(res, 200, orchestrator.verifyBankProfile(actorId, body.accountId));
+        return;
+      }
+
+      // Transactional Email SLA Nudge Hygiene
+      if (method === 'POST' && path === '/api/notifications/sla-nudge') {
+        sendJson(res, 200, await orchestrator.sendSlaNudges(actorId));
+        return;
+      }
+
+      // Real Receipt File Upload & Agentic Intake
+      if (method === 'POST' && path === '/api/claims/upload') {
+        sendJson(res, 200, await orchestrator.uploadReceipts(actorId, await readJson(req)));
+        return;
+      }
       if (method === 'POST' && path === '/api/agent/chat') {
         const body = await readJson(req);
         sendJson(res, 200, await orchestrator.handleAgentChat(actorId, body.message, { activeClaimId: body.activeClaimId || null }));
         return;
       }
-
       if (method === 'POST' && path === '/api/agent/voice') {
         const ct = String(req.headers['content-type'] ?? '');
         const activeClaimId = url.searchParams.get('claimId') || null;
         if (ct.includes('application/json')) {
           const body = await readJson(req);
           const audioBuffer = body.audioBase64 ? Buffer.from(body.audioBase64, 'base64') : null;
-          sendJson(res, 200, await orchestrator.processVoiceExpense(actorId, {
-            claimId: body.claimId || activeClaimId, audioBuffer, mimeType: body.mimeType || 'audio/webm', transcript: body.transcript || ''
-          }));
+          sendJson(res, 200, await orchestrator.processVoiceExpense(actorId, { claimId: body.claimId || activeClaimId, audioBuffer, mimeType: body.mimeType || 'audio/webm', transcript: body.transcript || '' }));
         } else {
           const audioBuffer = await readBody(req);
-          sendJson(res, 200, await orchestrator.processVoiceExpense(actorId, {
-            claimId: activeClaimId, audioBuffer, mimeType: ct || 'audio/webm', transcript: url.searchParams.get('fallbackTranscript') || ''
-          }));
+          sendJson(res, 200, await orchestrator.processVoiceExpense(actorId, { claimId: activeClaimId, audioBuffer, mimeType: ct || 'audio/webm', transcript: url.searchParams.get('fallbackTranscript') || '' }));
         }
         return;
       }
@@ -160,83 +199,79 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
-      // Claims Endpoints
+      // Claims Operations
       if (method === 'POST' && path === '/api/claims/fraud-stress-test') {
         sendJson(res, 200, await orchestrator.createFraudStressTestClaim(actorId));
         return;
       }
-
       const lineMatch = path.match(/^\/api\/claims\/([^/]+)\/line$/);
       if (method === 'PATCH' && lineMatch) {
-        const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.updateDraftLine(actorId, decodeURIComponent(lineMatch[1]), body));
+        sendJson(res, 200, await orchestrator.updateDraftLine(actorId, decodeURIComponent(lineMatch[1]), await readJson(req)));
         return;
       }
-
       const mergeMatch = path.match(/^\/api\/claims\/([^/]+)\/merge$/);
       if (method === 'POST' && mergeMatch) {
-        const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.mergeClaimPacket(actorId, decodeURIComponent(mergeMatch[1]), body));
+        sendJson(res, 200, await orchestrator.mergeClaimPacket(actorId, decodeURIComponent(mergeMatch[1]), await readJson(req)));
         return;
       }
-
       const reorderMatch = path.match(/^\/api\/claims\/([^/]+)\/reorder$/);
       if (method === 'POST' && reorderMatch) {
         const body = await readJson(req);
         sendJson(res, 200, await orchestrator.reorderClaimReceipts(decodeURIComponent(reorderMatch[1]), body.fromIndex, body.toIndex));
         return;
       }
-
       const pdfMatch = path.match(/^\/api\/claims\/([^/]+)\/packet\.pdf$/);
       if (method === 'GET' && pdfMatch) {
         const claimId = decodeURIComponent(pdfMatch[1]);
         let bytes = db.readPacketPdf(claimId);
-        if (!bytes) {
-          await orchestrator.mergeClaimPacket(actorId, claimId);
-          bytes = db.readPacketPdf(claimId);
-        }
+        if (!bytes) { await orchestrator.mergeClaimPacket(actorId, claimId); bytes = db.readPacketPdf(claimId); }
         if (!bytes) { sendJson(res, 404, { error: 'Packet PDF not found.' }); return; }
         res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="claimIT-Packet-${claimId}.pdf"`, 'Cache-Control': 'no-store' }).end(bytes);
         return;
       }
-
       const submitMatch = path.match(/^\/api\/claims\/([^/]+)\/submit$/);
       if (method === 'POST' && submitMatch) {
-        const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.submitClaim(actorId, decodeURIComponent(submitMatch[1]), body));
+        sendJson(res, 200, await orchestrator.submitClaim(actorId, decodeURIComponent(submitMatch[1]), await readJson(req)));
         return;
       }
-
       const decideMatch = path.match(/^\/api\/claims\/([^/]+)\/decide$/);
       if (method === 'POST' && decideMatch) {
-        const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.decideClaim(actorId, decodeURIComponent(decideMatch[1]), body));
+        sendJson(res, 200, await orchestrator.decideClaim(actorId, decodeURIComponent(decideMatch[1]), await readJson(req)));
         return;
       }
-
       const briefMatch = path.match(/^\/api\/claims\/([^/]+)\/brief-audio$/);
       if (method === 'POST' && briefMatch) {
         sendJson(res, 200, await orchestrator.generateSpokenApprovalBrief(actorId, decodeURIComponent(briefMatch[1])));
         return;
       }
 
-      // Finance & Governance
+      // Finance Batches & Legal Governance
       if (method === 'POST' && path === '/api/finance/batch') {
-        const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.createFinanceBatch(actorId, body));
+        sendJson(res, 200, await orchestrator.createFinanceBatch(actorId, await readJson(req)));
         return;
       }
-
       const exportMatch = path.match(/^\/api\/finance\/export\/([^/]+)\/(csv|bacs|sepa)$/);
       if (method === 'GET' && exportMatch) {
         const file = orchestrator.exportBatchFile(actorId, decodeURIComponent(exportMatch[1]), exportMatch[2]);
         res.writeHead(200, { 'Content-Type': file.contentType, 'Content-Disposition': `attachment; filename="${file.filename}"`, 'X-ClaimIT-Checksum': file.checksum }).end(file.content);
         return;
       }
-
       if (method === 'POST' && path === '/api/legal/holds') {
+        sendJson(res, 200, await orchestrator.placeHold(actorId, await readJson(req)));
+        return;
+      }
+      if (method === 'POST' && path === '/api/legal/holds/release') {
         const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.placeHold(actorId, body));
+        sendJson(res, 200, await orchestrator.releaseHold(actorId, body.holdId, body.releaseNote));
+        return;
+      }
+      if (method === 'POST' && path === '/api/legal/gdpr-pseudonymize') {
+        const body = await readJson(req);
+        const actor = orchestrator.getActor(actorId);
+        const out = pseudonymizeSubjectPii(orchestrator.state, actor, body.targetAccountId, { delegations: orchestrator.state.delegations });
+        orchestrator.persist();
+        broadcast('state_updated', { reason: 'gdpr_pseudonymized' });
+        sendJson(res, 200, out);
         return;
       }
       if (method === 'POST' && path === '/api/legal/audit-pack') {
@@ -246,24 +281,22 @@ export async function createClaimITServer({ dbPath } = {}) {
       }
       if (method === 'POST' && path === '/api/checkpoints') {
         const body = await readJson(req);
-        const cp = await orchestrator.checkpoints.createCheckpoint({
-          label: body.label || 'manual-checkpoint', triggerReason: body.reason || 'Manual Fly.io Sprite checkpoint',
-          actorId, claimsCount: orchestrator.state.claims.length, batchesCount: orchestrator.state.batches.length
-        });
+        const cp = await orchestrator.checkpoints.createCheckpoint({ label: body.label || 'manual-checkpoint', triggerReason: body.reason || 'Operator-triggered Sprite disk checkpoint', actorId, claimsCount: orchestrator.state.claims.length, batchesCount: orchestrator.state.batches.length });
         broadcast('state_updated', { reason: 'checkpoint_created' });
         sendJson(res, 200, { ok: true, checkpoint: cp });
         return;
       }
 
+      // External Guest Portal Invites & Submissions
       if (method === 'POST' && path === '/api/guests/invite') {
         const body = await readJson(req);
-        sendJson(res, 200, { ok: true, invite: orchestrator.createGuestInvite(actorId, body) });
+        const resInvite = await orchestrator.createGuestInvite(actorId, { ...body, baseUrl: origin });
+        sendJson(res, 200, { ok: true, ...resInvite });
         return;
       }
       const guestSubmit = path.match(/^\/api\/guests\/([^/]+)\/submit$/);
       if (method === 'POST' && guestSubmit) {
-        const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.submitGuestClaim(decodeURIComponent(guestSubmit[1]), body));
+        sendJson(res, 200, await orchestrator.submitGuestClaim(decodeURIComponent(guestSubmit[1]), await readJson(req)));
         return;
       }
 
@@ -282,6 +315,6 @@ if (isMain) {
   const HOST = process.env.HOST ?? '0.0.0.0';
   const { server } = await createClaimITServer();
   server.listen(PORT, HOST, () => {
-    console.log(`claimIT Sprite Agent running at http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}/`);
+    console.log(`claimIT Enterprise Sprite running at http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}/`);
   });
 }

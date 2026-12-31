@@ -1,6 +1,6 @@
 {
   "name": "claimit-sprite",
-  "description": "Calm, agentic-first expense claims, real receipt PDF/photo uploads, Deepgram voice concierge & Box document vault — running natively on a Fly.io Sprite with zero API keys on disk.",
+  "description": "Enterprise expense claims, real receipt PDF/photo uploads, automated Resend lifecycle emails, RBAC & compliance governance, Deepgram voice concierge, and Box vault — running natively on a Fly.io Sprite with zero API keys on disk.",
   "runtime": "nodejs22+",
   "service": {
     "name": "claimit-agent",
@@ -18,30 +18,11 @@
     "autoBeforeLegalHold": true
   },
   "connectors": [
-    {
-      "name": "box",
-      "required": true,
-      "role": "Import receipts from Box /ClaimIT/Inbox, sync Expense Policy, and auto-file approved merged PDF packets to Box"
-    },
-    {
-      "name": "deepgram",
-      "required": false,
-      "role": "Voice context & expense capture along the journey (Nova-3) + 20s Spoken Approval Briefs (Aura-2)"
-    },
-    {
-      "name": "pinecone",
-      "required": false,
-      "role": "Semantic duplicate receipt guard, Policy RAG citations & historical merchant coding memory"
-    },
-    {
-      "name": "workos",
-      "required": false,
-      "role": "Org-chart approver auto-routing, Separation of Duties & immutable compliance audit trail"
-    },
-    {
-      "name": "gemini",
-      "required": false,
-      "role": "Optional multimodal receipt vision extraction through Fly.io Gateway (falls back to fast local parser)"
-    }
+    { "name": "box", "required": true, "role": "Receipt Dropzone (/Inbox), Policy Vault (/Policies), Approved PDF Archive (/Approved) & Regulator Audit Rooms" },
+    { "name": "resend", "required": false, "role": "Transactional lifecycle emails: onboarding, approver notices, 48h SLA nudges, BEC fraud alerts, external guest OTPs & remittance advice" },
+    { "name": "deepgram", "required": false, "role": "Voice context & expense capture along the journey (Nova-3) + 20s Spoken Approval Briefs (Aura-2)" },
+    { "name": "pinecone", "required": false, "role": "Semantic duplicate receipt guard, Policy RAG citations & historical merchant coding memory" },
+    { "name": "workos", "required": false, "role": "Org-chart approver auto-routing, Separation of Duties & immutable compliance audit trail" },
+    { "name": "gemini", "required": false, "role": "Optional multimodal receipt vision extraction through Fly.io Gateway" }
   ]
 }

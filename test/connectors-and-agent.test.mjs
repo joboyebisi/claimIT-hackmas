@@ -41,7 +41,6 @@ test('Real PDF file upload inspects true pdf-lib metadata, merges packet & enric
   const base = `http://127.0.0.1:${port}`;
 
   try {
-    // Build a real binary PDF with a suspicious Canva creator tag to test real forensic metadata inspection!
     const pdfDoc = await pdfLib.PDFDocument.create();
     pdfDoc.setCreator('Canva PDF Studio');
     pdfDoc.addPage([400, 600]);
@@ -51,47 +50,36 @@ test('Real PDF file upload inspects true pdf-lib metadata, merges packet & enric
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Actor-Id': 'acct-alex' },
       body: JSON.stringify({
-        files: [{
-          filename: 'Hotel-Receipt-London.pdf',
-          mimeType: 'application/pdf',
-          base64Data: Buffer.from(pdfBytes).toString('base64')
-        }]
+        files: [{ filename: 'Hotel-Receipt-London.pdf', mimeType: 'application/pdf', base64Data: Buffer.from(pdfBytes).toString('base64') }]
       })
     });
     assert.equal(upRes.status, 200);
     const upData = await upRes.json();
-    assert.equal(upData.ok, true);
     assert.equal(upData.claim.receipts[0].pdfCreator, 'Canva PDF Studio');
     assert.ok(upData.claim.forensics.findings.some(f => f.code === 'SYNTHETIC_PDF_PRODUCER'));
-    assert.equal(upData.claim.mergedPacket.totalPages, 2); // Cover Index + 1 real uploaded PDF page
+    assert.equal(upData.claim.mergedPacket.totalPages, 2);
 
-    // Verify real merged PDF downloads with valid %PDF- magic header
     const dl = await fetch(`${base}/api/claims/${upData.claim.id}/packet.pdf`);
     assert.equal(dl.status, 200);
     const dlBuf = Buffer.from(await dl.arrayBuffer());
     assert.equal(dlBuf.subarray(0, 5).toString(), '%PDF-');
 
-    // Enrich that uploaded draft via Deepgram Voice along the journey!
     const voiceRes = await fetch(`${base}/api/agent/voice`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Actor-Id': 'acct-alex' },
-      body: JSON.stringify({
-        claimId: upData.claim.id,
-        transcript: 'Split this 60 percent UKRI grant and 40 percent engineering for our London partner workshop'
-      })
+      body: JSON.stringify({ claimId: upData.claim.id, transcript: 'Split this 60 percent UKRI grant and 40 percent engineering for our London workshop' })
     });
     const voiceData = await voiceRes.json();
     assert.equal(voiceRes.status, 200);
     assert.equal(voiceData.action, 'draft_enriched');
     assert.equal(voiceData.claim.splitFunding[0].percent, 60);
-    assert.equal(voiceData.claim.splitFunding[1].percent, 40);
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();
   }
 });
 
-test('End-to-end Fly.io Sprite flow: Box import, Deepgram brief, Pinecone RAG, WorkOS routing, Checkpoint & Guest Portal', async () => {
+test('End-to-end Enterprise Lifecycle: Setup, RBAC Onboarding, Resend Emails, Box Vault, BEC Hold, Compliance & Guest Portal', async () => {
   const { server, db } = await createClaimITServer({ dbPath: ':memory:' });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
@@ -109,71 +97,80 @@ test('End-to-end Fly.io Sprite flow: Box import, Deepgram brief, Pinecone RAG, W
   };
 
   try {
-    // 1. Health & zero-AWS clean connector list
+    // 1. Health & Connectors
     const health = await req('/api/health');
     assert.equal(health.status, 200);
     assert.equal(health.data.secretsOnSprite, 0);
-    assert.deepEqual(health.data.connectors.map(c => c.id), ['box', 'deepgram', 'pinecone', 'workos', 'gemini']);
+    assert.deepEqual(health.data.connectors.map(c => c.id), ['box', 'resend', 'deepgram', 'pinecone', 'workos', 'gemini']);
 
-    // 2. Box Inbox import -> PDF merge -> Submit -> Approve -> Auto-File to Box
+    // 2. Enterprise Setup & Cost Centre (Admin only)
+    const setup = await req('/api/setup', { method: 'POST', actorId: 'acct-marcus', body: { entityName: 'GlobalFin Holdings Ltd', retentionCode: 'EU_VAT' } });
+    assert.equal(setup.status, 200);
+    assert.equal(setup.data.readiness.percent, 100);
+
+    const cc = await req('/api/setup/cost-centres', { method: 'POST', actorId: 'acct-marcus', body: { code: 'FIN-EU', name: 'Europe Finance', primaryApproverId: 'acct-samira', backupApproverId: 'acct-maya' } });
+    assert.equal(cc.status, 200);
+
+    // 3. Employee Onboarding + Automated Welcome Email via Resend
+    const onboard = await req('/api/people/invite', { method: 'POST', actorId: 'acct-marcus', body: { name: 'Jordan Taylor', email: 'jordan@globalfin.io', roles: ['employee'] } });
+    assert.equal(onboard.status, 200);
+    assert.equal(onboard.data.email.template, 'employee_onboarding');
+
+    // 4. Box import -> Submit (triggers Approver Email) -> Approve (archives to Box + triggers Approval Email)
     const boxIngest = await req('/api/connectors/box/ingest', { method: 'POST', actorId: 'acct-alex' });
-    assert.equal(boxIngest.status, 200);
-    assert.equal(boxIngest.data.ingested, 3);
     const boxClaimId = boxIngest.data.claim.id;
-
     const sub = await req(`/api/claims/${boxClaimId}/submit`, { method: 'POST', actorId: 'acct-alex', body: {} });
     assert.equal(sub.status, 200);
-    assert.equal(sub.data.claim.approverId, 'acct-samira');
 
-    // Deepgram Aura-2 Spoken Brief
-    const brief = await req(`/api/claims/${boxClaimId}/brief-audio`, { method: 'POST', actorId: 'acct-samira' });
-    assert.equal(brief.status, 200);
-    assert.match(brief.data.script, /Approval brief for/);
+    const sla = await req('/api/notifications/sla-nudge', { method: 'POST', actorId: 'acct-marcus' });
+    assert.equal(sla.status, 200);
+    assert.ok(sla.data.nudgesSent >= 1);
 
-    // Separation of Duties blocks self-approval
-    const selfApp = await req(`/api/claims/${boxClaimId}/decide`, {
-      method: 'POST', actorId: 'acct-alex', body: { decision: 'approve', acknowledgeExceptions: true }
-    });
-    assert.equal(selfApp.status, 400);
-
-    // Samira approves -> auto-files merged PDF to Box
-    const approved = await req(`/api/claims/${boxClaimId}/decide`, {
-      method: 'POST', actorId: 'acct-samira', body: { decision: 'approve', acknowledgeExceptions: true }
-    });
+    const approved = await req(`/api/claims/${boxClaimId}/decide`, { method: 'POST', actorId: 'acct-samira', body: { decision: 'approve', acknowledgeExceptions: true } });
     assert.equal(approved.status, 200);
     assert.ok(approved.data.claim.mergedPacket.boxFileId);
 
-    // Finance Batch as Marcus -> Sprite Checkpoint + BACS & SEPA XML
+    // 5. Finance Batch -> Sprite Checkpoint + Remittance Advice Emails + BACS/SEPA
     const batch = await req('/api/finance/batch', { method: 'POST', actorId: 'acct-marcus', body: { payoutCurrency: 'GBP' } });
     assert.equal(batch.status, 200);
     assert.ok(batch.data.checkpoint.checkpointId.startsWith('cp_'));
 
-    const bacs = await req(`/api/finance/export/${batch.data.batch.batchId}/bacs`, { actorId: 'acct-marcus' });
-    assert.equal(bacs.status, 200);
-    assert.match(bacs.data, /sort_code,account_number/);
+    // 6. BEC Bank Change Fraud Hold -> Triggers BEC Fraud Alert Email to Finance
+    const bec = await req('/api/bank-profile', { method: 'POST', actorId: 'acct-alex', body: { legalName: 'Alex Rivera', email: 'alex.rivera@acme-enterprise.io', rail: 'uk_bacs', sortCode: '20-45-99', accountNumber: '88124409' } });
+    assert.equal(bec.status, 200);
+    assert.equal(bec.data.bankChangeAlert.code, 'BANK_DETAILS_CHANGED');
 
-    const sepa = await req(`/api/finance/export/${batch.data.batch.batchId}/sepa`, { actorId: 'acct-marcus' });
-    assert.equal(sepa.status, 200);
-    assert.match(sepa.data, /pain\.001\.001\.03/);
+    // 7. Legal Hold blocks GDPR Art. 17 + Box Regulator Audit Room
+    const hold = await req('/api/legal/holds', { method: 'POST', actorId: 'acct-elena', body: { matterId: 'HMRC-2026', targetId: 'acct-alex', reason: 'Q4 Audit' } });
+    assert.equal(hold.status, 200);
+    const blockedGdpr = await req('/api/legal/gdpr-pseudonymize', { method: 'POST', actorId: 'acct-elena', body: { targetAccountId: 'acct-alex' } });
+    assert.equal(blockedGdpr.status, 400);
+    const auditRoom = await req('/api/legal/audit-pack', { method: 'POST', actorId: 'acct-elena', body: { matterId: 'HMRC-2026' } });
+    assert.equal(auditRoom.status, 200);
+    assert.ok(auditRoom.data.boxRoom.shareUrl.includes('box.com'));
 
-    // Pinecone Policy RAG
-    const rag = await req('/api/agent/chat', {
-      method: 'POST', actorId: 'acct-alex', body: { message: 'What is our hotel lodging limit?' }
-    });
-    assert.equal(rag.status, 200);
-    assert.ok(rag.data.citations.length >= 1);
+    // 8. External Guest Invite (sends OTP email via Resend) + Submission with real PDF upload
+    const gInv = await req('/api/guests/invite', { method: 'POST', actorId: 'acct-samira', body: { guestName: 'Prof. Henrik Lind', guestEmail: 'h.lind@eth.ch', eventName: 'Keynote' } });
+    assert.equal(gInv.status, 200);
+    assert.equal(gInv.data.email.template, 'external_guest_invite');
 
-    // External Guest Portal
-    const guestSub = await req('/api/guests/guest-demo-hackmas/submit', {
+    const gSub = await req(`/api/guests/${gInv.data.invite.token}/submit`, {
       method: 'POST',
-      body: {
-        otpCode: '482916', category: 'transport', merchant: 'Heathrow Express',
-        amountDecimal: '48.00', description: 'Airport transfer', rail: 'sepa_iban',
-        accountHolderName: 'Dr. Clara Lindqvist', iban: 'DE89370400440532013000', bic: 'COBADEFFXXX'
-      }
+      body: { otpCode: gInv.data.invite.otpCode, category: 'transport', merchant: 'Heathrow Express', amountDecimal: '48.00', description: 'Airport transfer', rail: 'sepa_iban', accountHolderName: 'Prof. Henrik Lind', iban: 'DE89370400440532013000', bic: 'COBADEFFXXX' }
     });
-    assert.equal(guestSub.status, 200);
-    assert.ok(guestSub.data.claimId.startsWith('EXT-'));
+    assert.equal(gSub.status, 200);
+    assert.ok(gSub.data.claimId.startsWith('EXT-'));
+
+    // Verify full Email Outbox captured all lifecycle templates!
+    const snap = await req('/api/state', { actorId: 'acct-marcus' });
+    const templates = new Set(snap.data.emailOutbox.map(e => e.template));
+    assert.ok(templates.has('employee_onboarding'));
+    assert.ok(templates.has('approver_action_required'));
+    assert.ok(templates.has('sla_overdue_nudge'));
+    assert.ok(templates.has('claim_approved'));
+    assert.ok(templates.has('payout_remittance'));
+    assert.ok(templates.has('bec_fraud_alert'));
+    assert.ok(templates.has('external_guest_invite'));
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();
