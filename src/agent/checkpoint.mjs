@@ -19,7 +19,7 @@ export class SpriteCheckpointManager {
     let mode = 'LOCAL_SNAPSHOT';
 
     try {
-      await execFileAsync('sprite-env', ['checkpoint', 'create', '--label', `${checkpointId}-${label}`], {
+      await execFileAsync('sprite-env', ['checkpoints', 'create', '--comment', `${checkpointId}: ${label}`], {
         timeout: 4000
       });
       mode = 'SPRITE_DISK_CHECKPOINT';
