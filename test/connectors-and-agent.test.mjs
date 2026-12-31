@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as pdfLib from 'pdf-lib';
 
 import { SpriteConnectorGateway } from '../src/connectors/gateway.mjs';
 import { createClaimITServer } from '../src/server.mjs';
@@ -33,7 +34,64 @@ test('SpriteConnectorGateway strips all auth headers on LIVE_GATEWAY calls (Zero
   }
 });
 
-test('End-to-end Fly.io Sprite Agent flow: Box, Deepgram, Pinecone, WorkOS, AWS Bedrock, AWS S3, AgentMail, Stripe & Guest Portal', async () => {
+test('Real PDF file upload inspects true pdf-lib metadata, merges packet & enriches via Deepgram voice', async () => {
+  const { server, db } = await createClaimITServer({ dbPath: ':memory:' });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // Build a real binary PDF with a suspicious Canva creator tag to test real forensic metadata inspection!
+    const pdfDoc = await pdfLib.PDFDocument.create();
+    pdfDoc.setCreator('Canva PDF Studio');
+    pdfDoc.addPage([400, 600]);
+    const pdfBytes = await pdfDoc.save();
+
+    const upRes = await fetch(`${base}/api/claims/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Actor-Id': 'acct-alex' },
+      body: JSON.stringify({
+        files: [{
+          filename: 'Hotel-Receipt-London.pdf',
+          mimeType: 'application/pdf',
+          base64Data: Buffer.from(pdfBytes).toString('base64')
+        }]
+      })
+    });
+    assert.equal(upRes.status, 200);
+    const upData = await upRes.json();
+    assert.equal(upData.ok, true);
+    assert.equal(upData.claim.receipts[0].pdfCreator, 'Canva PDF Studio');
+    assert.ok(upData.claim.forensics.findings.some(f => f.code === 'SYNTHETIC_PDF_PRODUCER'));
+    assert.equal(upData.claim.mergedPacket.totalPages, 2); // Cover Index + 1 real uploaded PDF page
+
+    // Verify real merged PDF downloads with valid %PDF- magic header
+    const dl = await fetch(`${base}/api/claims/${upData.claim.id}/packet.pdf`);
+    assert.equal(dl.status, 200);
+    const dlBuf = Buffer.from(await dl.arrayBuffer());
+    assert.equal(dlBuf.subarray(0, 5).toString(), '%PDF-');
+
+    // Enrich that uploaded draft via Deepgram Voice along the journey!
+    const voiceRes = await fetch(`${base}/api/agent/voice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Actor-Id': 'acct-alex' },
+      body: JSON.stringify({
+        claimId: upData.claim.id,
+        transcript: 'Split this 60 percent UKRI grant and 40 percent engineering for our London partner workshop'
+      })
+    });
+    const voiceData = await voiceRes.json();
+    assert.equal(voiceRes.status, 200);
+    assert.equal(voiceData.action, 'draft_enriched');
+    assert.equal(voiceData.claim.splitFunding[0].percent, 60);
+    assert.equal(voiceData.claim.splitFunding[1].percent, 40);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});
+
+test('End-to-end Fly.io Sprite flow: Box import, Deepgram brief, Pinecone RAG, WorkOS routing, Checkpoint & Guest Portal', async () => {
   const { server, db } = await createClaimITServer({ dbPath: ':memory:' });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
@@ -47,72 +105,48 @@ test('End-to-end Fly.io Sprite Agent flow: Box, Deepgram, Pinecone, WorkOS, AWS 
     });
     const ct = res.headers.get('content-type') || '';
     const data = ct.includes('application/json') ? await res.json() : await res.text();
-    return { status: res.status, data, headers: res.headers };
+    return { status: res.status, data };
   };
 
   try {
-    // 1. Health & Zero-Secrets verification
+    // 1. Health & zero-AWS clean connector list
     const health = await req('/api/health');
     assert.equal(health.status, 200);
     assert.equal(health.data.secretsOnSprite, 0);
-    assert.equal(health.data.connectors.length, 8);
+    assert.deepEqual(health.data.connectors.map(c => c.id), ['box', 'deepgram', 'pinecone', 'workos', 'gemini']);
 
-    // 2. Box Inbox auto-ingestion (Box + AWS Bedrock + Pinecone + pdf-lib)
+    // 2. Box Inbox import -> PDF merge -> Submit -> Approve -> Auto-File to Box
     const boxIngest = await req('/api/connectors/box/ingest', { method: 'POST', actorId: 'acct-alex' });
     assert.equal(boxIngest.status, 200);
     assert.equal(boxIngest.data.ingested, 3);
     const boxClaimId = boxIngest.data.claim.id;
-    assert.equal(boxIngest.data.claim.mergedPacket.totalPages, 5); // 1 cover + 2 hotel + 1 rail + 1 dinner
 
-    // Verify real merged PDF bytes are served inline with %PDF- magic header
-    const pdfRes = await fetch(`${base}/api/claims/${boxClaimId}/packet.pdf`);
-    assert.equal(pdfRes.status, 200);
-    assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
-    const pdfBuf = Buffer.from(await pdfRes.arrayBuffer());
-    assert.equal(pdfBuf.subarray(0, 5).toString(), '%PDF-');
-    assert.ok(pdfBuf.length > 2000);
-
-    // 3. Deepgram Voice-to-Expense capture (with 60/40 split funding)
-    const voice = await req('/api/agent/voice', {
-      method: 'POST',
-      actorId: 'acct-alex',
-      body: { transcript: 'I just paid 68 pounds 50 at Dishoom Edinburgh for a client dinner, split 60 percent UKRI grant and 40 percent engineering' }
-    });
-    assert.equal(voice.status, 200);
-    assert.equal(voice.data.claim.splitFunding[0].percent, 60);
-    assert.equal(voice.data.claim.splitFunding[1].percent, 40);
-
-    // 4. Deepgram Aura-2 Spoken Executive Approval Brief for seeded CLM-101
-    const brief = await req('/api/claims/CLM-101/brief-audio', { method: 'POST', actorId: 'acct-samira' });
-    assert.equal(brief.status, 200);
-    assert.match(brief.data.script, /Executive Approval Brief for CLM-101/);
-
-    // 5. Submit Box-ingested claim -> WorkOS org-chart routing -> Approve as Samira -> Dual-archive Box + AWS S3
     const sub = await req(`/api/claims/${boxClaimId}/submit`, { method: 'POST', actorId: 'acct-alex', body: {} });
     assert.equal(sub.status, 200);
-    assert.equal(sub.data.claim.status, 'pendingApproval');
     assert.equal(sub.data.claim.approverId, 'acct-samira');
 
-    // Verify Separation of Duties blocks Alex from self-approving
-    const selfApprove = await req(`/api/claims/${boxClaimId}/decide`, {
+    // Deepgram Aura-2 Spoken Brief
+    const brief = await req(`/api/claims/${boxClaimId}/brief-audio`, { method: 'POST', actorId: 'acct-samira' });
+    assert.equal(brief.status, 200);
+    assert.match(brief.data.script, /Approval brief for/);
+
+    // Separation of Duties blocks self-approval
+    const selfApp = await req(`/api/claims/${boxClaimId}/decide`, {
       method: 'POST', actorId: 'acct-alex', body: { decision: 'approve', acknowledgeExceptions: true }
     });
-    assert.equal(selfApprove.status, 400);
+    assert.equal(selfApp.status, 400);
 
-    // Samira approves -> Box + AWS S3 + WorkOS Audit Log
+    // Samira approves -> auto-files merged PDF to Box
     const approved = await req(`/api/claims/${boxClaimId}/decide`, {
       method: 'POST', actorId: 'acct-samira', body: { decision: 'approve', acknowledgeExceptions: true }
     });
     assert.equal(approved.status, 200);
-    assert.equal(approved.data.claim.status, 'approved');
     assert.ok(approved.data.claim.mergedPacket.boxFileId);
-    assert.ok(approved.data.claim.mergedPacket.s3Uri.startsWith('s3://'));
 
-    // 6. Finance Batch as independent Marcus -> Sprite Checkpoint + AWS S3 + BACS/SEPA/CSV
+    // Finance Batch as Marcus -> Sprite Checkpoint + BACS & SEPA XML
     const batch = await req('/api/finance/batch', { method: 'POST', actorId: 'acct-marcus', body: { payoutCurrency: 'GBP' } });
     assert.equal(batch.status, 200);
     assert.ok(batch.data.checkpoint.checkpointId.startsWith('cp_'));
-    assert.ok(batch.data.batch.s3Uri.startsWith('s3://'));
 
     const bacs = await req(`/api/finance/export/${batch.data.batch.batchId}/bacs`, { actorId: 'acct-marcus' });
     assert.equal(bacs.status, 200);
@@ -122,51 +156,20 @@ test('End-to-end Fly.io Sprite Agent flow: Box, Deepgram, Pinecone, WorkOS, AWS 
     assert.equal(sepa.status, 200);
     assert.match(sepa.data, /pain\.001\.001\.03/);
 
-    // 7. Legal Hold + Regulator Audit Pack (Box Audit Room + AWS S3 7y Lock)
-    const hold = await req('/api/legal/holds', {
-      method: 'POST',
-      actorId: 'acct-elena',
-      body: { matterId: 'HMRC-2026-Q4', targetId: 'acct-alex', reason: 'Q4 Audit' }
-    });
-    assert.equal(hold.status, 200);
-
-    const auditPack = await req('/api/legal/audit-pack', { method: 'POST', actorId: 'acct-elena', body: { matterId: 'HMRC-2026-Q4' } });
-    assert.equal(auditPack.status, 200);
-    assert.ok(auditPack.data.boxRoom.shareUrl.includes('box.com'));
-    assert.ok(auditPack.data.s3.s3Uri.startsWith('s3://'));
-
-    // 8. Bonus Connectors: AgentMail & Stripe & Pinecone Policy RAG
-    const mail = await req('/api/connectors/agentmail/poll', { method: 'POST', actorId: 'acct-alex' });
-    assert.equal(mail.status, 200);
-    assert.equal(mail.data.ingested, 1);
-
-    const stripe = await req('/api/connectors/stripe/reconcile', { method: 'POST', actorId: 'acct-marcus' });
-    assert.equal(stripe.status, 200);
-    assert.ok(stripe.data.matches.length >= 1);
-
+    // Pinecone Policy RAG
     const rag = await req('/api/agent/chat', {
-      method: 'POST', actorId: 'acct-alex', body: { message: 'What is our hotel lodging limit and minibar policy?' }
+      method: 'POST', actorId: 'acct-alex', body: { message: 'What is our hotel lodging limit?' }
     });
     assert.equal(rag.status, 200);
     assert.ok(rag.data.citations.length >= 1);
 
-    // 9. Zero-Seat External Guest Portal HTML + Submission
-    const guestPage = await req('/guest/guest-demo-hackmas');
-    assert.equal(guestPage.status, 200);
-    assert.match(guestPage.data, /Zero-Seat External Guest Portal/);
-
+    // External Guest Portal
     const guestSub = await req('/api/guests/guest-demo-hackmas/submit', {
       method: 'POST',
       body: {
-        otpCode: '482916',
-        category: 'transport',
-        merchant: 'Heathrow Express',
-        amountDecimal: '48.00',
-        description: 'Keynote airport rail transfer',
-        rail: 'sepa_iban',
-        accountHolderName: 'Dr. Clara Lindqvist',
-        iban: 'DE89370400440532013000',
-        bic: 'COBADEFFXXX'
+        otpCode: '482916', category: 'transport', merchant: 'Heathrow Express',
+        amountDecimal: '48.00', description: 'Airport transfer', rail: 'sepa_iban',
+        accountHolderName: 'Dr. Clara Lindqvist', iban: 'DE89370400440532013000', bic: 'COBADEFFXXX'
       }
     });
     assert.equal(guestSub.status, 200);

@@ -1,6 +1,5 @@
 // claimIT Sprite — Native Fly.io Sprite HTTP + SSE Agent Server
-// Runs via `sprite-env service register` on port 8080 (or local `npm start`).
-// Zero external databases or API keys stored on the Sprite.
+// Supports real receipt uploads (PDF/JPG/PNG), Deepgram voice audio, Box vault, Pinecone memory, and WorkOS routing.
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -14,12 +13,12 @@ import { renderGuestPortalHtml } from './guest-portal.mjs';
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = resolve(__dirname, '..');
 
-async function readBody(req, maxBytes = 10_000_000) {
+async function readBody(req, maxBytes = 14_000_000) {
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
     total += chunk.length;
-    if (total > maxBytes) throw new Error('Request body too large.');
+    if (total > maxBytes) throw new Error('Uploaded file exceeds 14 MB limit.');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -32,10 +31,7 @@ async function readJson(req) {
 }
 
 function sendJson(res, status, data) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
-  });
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));
 }
 
@@ -44,6 +40,7 @@ const STATIC_ASSETS = new Map([
   ['/index.html', ['public/index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['public/style.css', 'text/css; charset=utf-8']],
   ['/app.mjs', ['public/app.mjs', 'text/javascript; charset=utf-8']],
+  ['/logo.svg', ['docs/claimit-sprite-logo.svg', 'image/svg+xml']],
   ['/vendor/pdf-lib.esm.min.js', ['node_modules/pdf-lib/dist/pdf-lib.esm.min.js', 'text/javascript; charset=utf-8']]
 ]);
 
@@ -68,7 +65,6 @@ export async function createClaimITServer({ dbPath } = {}) {
     const actorId = req.headers['x-actor-id'] || url.searchParams.get('actorId') || 'acct-alex';
 
     try {
-      // 1. Static UI & vendor assets
       if (method === 'GET' && STATIC_ASSETS.has(path)) {
         const [rel, ct] = STATIC_ASSETS.get(path);
         const bytes = await readFile(resolve(ROOT, rel));
@@ -76,7 +72,6 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
-      // 2. Standalone Zero-Seat External Guest Portal
       const guestPage = path.match(/^\/guest\/([^/]+)$/);
       if (method === 'GET' && guestPage) {
         const token = decodeURIComponent(guestPage[1]);
@@ -87,7 +82,6 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
-      // 3. Healthcheck for Fly.io Sprite service monitor
       if (method === 'GET' && path === '/api/health') {
         sendJson(res, 200, {
           ok: true,
@@ -100,20 +94,14 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
-      // 4. Server-Sent Events (Real-Time Agent & Zero-Secret Connector Trace Stream)
       if (method === 'GET' && path === '/api/events') {
-        res.writeHead(200, {
-          'Content-Type': 'text/event-stream; charset=utf-8',
-          'Cache-Control': 'no-cache',
-          Connection: 'keep-alive'
-        });
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
         res.write(`event: connected\ndata: ${JSON.stringify({ spriteId: orchestrator.state.spriteId, secretsOnSprite: 0 })}\n\n`);
         sseClients.add(res);
         req.on('close', () => sseClients.delete(res));
         return;
       }
 
-      // 5. Workspace State & Connectors
       if (method === 'GET' && path === '/api/state') {
         sendJson(res, 200, await orchestrator.getWorkspaceSnapshot(actorId));
         return;
@@ -125,65 +113,63 @@ export async function createClaimITServer({ dbPath } = {}) {
           runningOnSprite: orchestrator.gateway.runningOnSprite,
           secretsOnSprite: 0,
           connectors: orchestrator.gateway.getStatusSnapshot(),
-          traces: orchestrator.gateway.getRecentTraces(40)
+          traces: orchestrator.gateway.getRecentTraces(30)
         });
         return;
       }
 
-      // 6. Agentic Omnibar Chat & Deepgram Voice Capture
+      // Real Receipt File Upload (PDF / JPG / PNG)
+      if (method === 'POST' && path === '/api/claims/upload') {
+        const body = await readJson(req);
+        sendJson(res, 200, await orchestrator.uploadReceipts(actorId, body));
+        return;
+      }
+
+      // Agent Chat & Voice Along the Journey
       if (method === 'POST' && path === '/api/agent/chat') {
         const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.handleAgentChat(actorId, body.message));
+        sendJson(res, 200, await orchestrator.handleAgentChat(actorId, body.message, { activeClaimId: body.activeClaimId || null }));
         return;
       }
 
       if (method === 'POST' && path === '/api/agent/voice') {
         const ct = String(req.headers['content-type'] ?? '');
+        const activeClaimId = url.searchParams.get('claimId') || null;
         if (ct.includes('application/json')) {
           const body = await readJson(req);
           const audioBuffer = body.audioBase64 ? Buffer.from(body.audioBase64, 'base64') : null;
           sendJson(res, 200, await orchestrator.processVoiceExpense(actorId, {
-            audioBuffer,
-            mimeType: body.mimeType || 'audio/webm',
-            transcript: body.transcript || ''
+            claimId: body.claimId || activeClaimId, audioBuffer, mimeType: body.mimeType || 'audio/webm', transcript: body.transcript || ''
           }));
         } else {
           const audioBuffer = await readBody(req);
           sendJson(res, 200, await orchestrator.processVoiceExpense(actorId, {
-            audioBuffer,
-            mimeType: ct || 'audio/webm',
-            transcript: url.searchParams.get('fallbackTranscript') || ''
+            claimId: activeClaimId, audioBuffer, mimeType: ct || 'audio/webm', transcript: url.searchParams.get('fallbackTranscript') || ''
           }));
         }
         return;
       }
 
-      // 7. Connector Action Endpoints (Box, AgentMail, Stripe, WorkOS)
+      // Box Connector Actions
       if (method === 'POST' && path === '/api/connectors/box/ingest') {
         sendJson(res, 200, await orchestrator.ingestFromBox(actorId));
         return;
       }
       if (method === 'POST' && path === '/api/connectors/box/sync-policy') {
-        const synced = await orchestrator.box.syncPolicyDocument();
-        sendJson(res, 200, synced);
-        return;
-      }
-      if (method === 'POST' && path === '/api/connectors/agentmail/poll') {
-        sendJson(res, 200, await orchestrator.pollAgentMail(actorId));
-        return;
-      }
-      if (method === 'POST' && path === '/api/connectors/stripe/reconcile') {
-        sendJson(res, 200, await orchestrator.reconcileWithStripe(actorId));
-        return;
-      }
-      if (method === 'POST' && path === '/api/connectors/workos/sync') {
-        sendJson(res, 200, await orchestrator.syncWorkOSDirectory(actorId));
+        sendJson(res, 200, await orchestrator.box.syncPolicyDocument());
         return;
       }
 
-      // 8. Claims: Fraud Stress Test, Merge PDF, Download PDF, Reorder, Submit, Decide, Spoken Brief
+      // Claims Endpoints
       if (method === 'POST' && path === '/api/claims/fraud-stress-test') {
         sendJson(res, 200, await orchestrator.createFraudStressTestClaim(actorId));
+        return;
+      }
+
+      const lineMatch = path.match(/^\/api\/claims\/([^/]+)\/line$/);
+      if (method === 'PATCH' && lineMatch) {
+        const body = await readJson(req);
+        sendJson(res, 200, await orchestrator.updateDraftLine(actorId, decodeURIComponent(lineMatch[1]), body));
         return;
       }
 
@@ -209,15 +195,8 @@ export async function createClaimITServer({ dbPath } = {}) {
           await orchestrator.mergeClaimPacket(actorId, claimId);
           bytes = db.readPacketPdf(claimId);
         }
-        if (!bytes) {
-          sendJson(res, 404, { error: 'Packet PDF not found.' });
-          return;
-        }
-        res.writeHead(200, {
-          'Content-Type': 'application/pdf',
-          'Content-Disposition': `inline; filename="claimIT-Packet-${claimId}.pdf"`,
-          'Cache-Control': 'no-store'
-        }).end(bytes);
+        if (!bytes) { sendJson(res, 404, { error: 'Packet PDF not found.' }); return; }
+        res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="claimIT-Packet-${claimId}.pdf"`, 'Cache-Control': 'no-store' }).end(bytes);
         return;
       }
 
@@ -241,7 +220,7 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
-      // 9. Finance Batches, BACS/SEPA/CSV Export & Bank Profiles
+      // Finance & Governance
       if (method === 'POST' && path === '/api/finance/batch') {
         const body = await readJson(req);
         sendJson(res, 200, await orchestrator.createFinanceBatch(actorId, body));
@@ -251,43 +230,13 @@ export async function createClaimITServer({ dbPath } = {}) {
       const exportMatch = path.match(/^\/api\/finance\/export\/([^/]+)\/(csv|bacs|sepa)$/);
       if (method === 'GET' && exportMatch) {
         const file = orchestrator.exportBatchFile(actorId, decodeURIComponent(exportMatch[1]), exportMatch[2]);
-        res.writeHead(200, {
-          'Content-Type': file.contentType,
-          'Content-Disposition': `attachment; filename="${file.filename}"`,
-          'X-ClaimIT-Checksum': file.checksum
-        }).end(file.content);
+        res.writeHead(200, { 'Content-Type': file.contentType, 'Content-Disposition': `attachment; filename="${file.filename}"`, 'X-ClaimIT-Checksum': file.checksum }).end(file.content);
         return;
       }
 
-      if (method === 'POST' && path === '/api/bank-profile') {
-        const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.updateBankProfile(actorId, body));
-        return;
-      }
-      if (method === 'POST' && path === '/api/bank-profile/verify') {
-        const body = await readJson(req);
-        sendJson(res, 200, orchestrator.verifyBankProfile(actorId, body.accountId));
-        return;
-      }
-
-      // 10. Legal Holds, GDPR Art. 17 & Regulator Audit Pack (Box + AWS S3)
       if (method === 'POST' && path === '/api/legal/holds') {
         const body = await readJson(req);
         sendJson(res, 200, await orchestrator.placeHold(actorId, body));
-        return;
-      }
-      if (method === 'POST' && path === '/api/legal/holds/release') {
-        const body = await readJson(req);
-        sendJson(res, 200, await orchestrator.releaseHold(actorId, body.holdId, body.releaseNote));
-        return;
-      }
-      if (method === 'POST' && path === '/api/legal/gdpr-pseudonymize') {
-        const body = await readJson(req);
-        const actor = orchestrator.getActor(actorId);
-        const out = pseudonymizeSubjectPii(orchestrator.state, actor, body.targetAccountId, { delegations: orchestrator.state.delegations });
-        orchestrator.persist();
-        broadcast('state_updated', { reason: 'gdpr_pseudonymized' });
-        sendJson(res, 200, out);
         return;
       }
       if (method === 'POST' && path === '/api/legal/audit-pack') {
@@ -295,23 +244,17 @@ export async function createClaimITServer({ dbPath } = {}) {
         sendJson(res, 200, await orchestrator.exportAuditPack(actorId, body.matterId));
         return;
       }
-
-      // 11. Manual Sprite Checkpoint
       if (method === 'POST' && path === '/api/checkpoints') {
         const body = await readJson(req);
         const cp = await orchestrator.checkpoints.createCheckpoint({
-          label: body.label || 'manual-audit-checkpoint',
-          triggerReason: body.reason || 'Operator-triggered Sprite whole-disk checkpoint',
-          actorId,
-          claimsCount: orchestrator.state.claims.length,
-          batchesCount: orchestrator.state.batches.length
+          label: body.label || 'manual-checkpoint', triggerReason: body.reason || 'Manual Fly.io Sprite checkpoint',
+          actorId, claimsCount: orchestrator.state.claims.length, batchesCount: orchestrator.state.batches.length
         });
         broadcast('state_updated', { reason: 'checkpoint_created' });
         sendJson(res, 200, { ok: true, checkpoint: cp });
         return;
       }
 
-      // 12. External Guest Invites & Submissions
       if (method === 'POST' && path === '/api/guests/invite') {
         const body = await readJson(req);
         sendJson(res, 200, { ok: true, invite: orchestrator.createGuestInvite(actorId, body) });
@@ -333,7 +276,6 @@ export async function createClaimITServer({ dbPath } = {}) {
   return { server, orchestrator, db };
 }
 
-// Start server directly when run via `node src/server.mjs`
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const PORT = Number(process.env.PORT ?? 8080);
@@ -341,6 +283,5 @@ if (isMain) {
   const { server } = await createClaimITServer();
   server.listen(PORT, HOST, () => {
     console.log(`claimIT Sprite Agent running at http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}/`);
-    console.log(`External Guest Portal demo: http://127.0.0.1:${PORT}/guest/guest-demo-hackmas (OTP: 482916)`);
   });
 }

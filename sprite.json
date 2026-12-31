@@ -1,6 +1,6 @@
 {
   "name": "claimit-sprite",
-  "description": "Autonomous personal & team expense, receipt forensics, and supplier invoice agent running on Fly.io Sprites with zero-secret Connectors.",
+  "description": "Calm, agentic-first expense claims, real receipt PDF/photo uploads, Deepgram voice concierge & Box document vault — running natively on a Fly.io Sprite with zero API keys on disk.",
   "runtime": "nodejs22+",
   "service": {
     "name": "claimit-agent",
@@ -21,42 +21,27 @@
     {
       "name": "box",
       "required": true,
-      "role": "Receipt Dropzone Watcher, Policy Vault, Approved Evidence Packet Archive & Regulator Audit Rooms"
-    },
-    {
-      "name": "pinecone",
-      "required": false,
-      "role": "Semantic Cross-Claim Fraud Graph, Policy RAG Citations & Vendor/GL Memory"
+      "role": "Import receipts from Box /ClaimIT/Inbox, sync Expense Policy, and auto-file approved merged PDF packets to Box"
     },
     {
       "name": "deepgram",
       "required": false,
-      "role": "Nova-3 Voice Expense Capture (STT) & Aura-2 Spoken Executive Approval Briefs (TTS)"
+      "role": "Voice context & expense capture along the journey (Nova-3) + 20s Spoken Approval Briefs (Aura-2)"
+    },
+    {
+      "name": "pinecone",
+      "required": false,
+      "role": "Semantic duplicate receipt guard, Policy RAG citations & historical merchant coding memory"
     },
     {
       "name": "workos",
       "required": false,
-      "role": "Enterprise SSO, Directory Sync Org-Chart Approver Routing & Immutable Audit Logs"
+      "role": "Org-chart approver auto-routing, Separation of Duties & immutable compliance audit trail"
     },
     {
-      "name": "amazon_bedrock",
+      "name": "gemini",
       "required": false,
-      "role": "AWS Primary Multimodal Receipt Vision & Agentic Reasoning (Zero IAM keys on Sprite)"
-    },
-    {
-      "name": "s3",
-      "required": false,
-      "role": "AWS S3 7-Year Statutory Compliance & Legal Hold Immutable Archive"
-    },
-    {
-      "name": "agentmail",
-      "required": false,
-      "role": "Email-to-Claim Receipt Forwarding Inbox Poller"
-    },
-    {
-      "name": "stripe",
-      "required": false,
-      "role": "Read-Only Corporate Card & Vendor Invoice Reconciliation"
+      "role": "Optional multimodal receipt vision extraction through Fly.io Gateway (falls back to fast local parser)"
     }
   ]
 }

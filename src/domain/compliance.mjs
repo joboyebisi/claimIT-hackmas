@@ -1,6 +1,5 @@
 // Enterprise Legal, Compliance & Governance Engine for Fly.io Sprites
-// Integrates with Box Regulator Audit Rooms, AWS S3 Immutable 7-Year Retention,
-// WorkOS Audit Logs, and Fly.io Sprite Whole-Disk Checkpoints.
+// Integrates cleanly with Box Regulator Audit Rooms, WorkOS Audit Logs, and Fly.io Sprite Checkpoints.
 
 import { computeDeterministicChecksum } from './export.mjs';
 import { formatMinorUnits } from './currency.mjs';
@@ -140,33 +139,22 @@ export function buildRegulatorAuditPack(store, actor, options = {}) {
     schema: 'claimit.sprite.audit-pack.v2',
     generatedAt: options.nowIso ?? new Date().toISOString(),
     generatedBy: actor.id,
-    spriteId: store.spriteId ?? 'claimit-sprite',
+    spriteId: store.spriteId ?? 'claimit-hackmas',
     entityId: store.entityId,
-    infrastructure: 'Fly.io Sprite (Hardware-Isolated Linux microVM · Zero API Keys on Disk · Sprites Connector Gateway)',
+    infrastructure: 'Fly.io Sprite (Persistent Linux microVM · Zero API Keys on Disk · Sprites Connector Gateway)',
     retentionPolicy: retention,
-    gdprArticle30RoPA: {
-      lawfulBasis: ['Contractual necessity (reimbursement)', 'Legal obligation (statutory tax ledger)'],
-      piiCategories: ['Name', 'Corporate/Guest Email', 'Masked Bank Details (Finance-only)', 'Receipt Evidence'],
-      connectedProcessors: [
-        'Fly.io Sprites (Hardware-Isolated Compute & Checkpoints)',
-        'Box (Active Document Vault & Audit Rooms via Connector Gateway)',
-        'AWS S3 (7-Year Immutable Compliance Archive via Connector Gateway)',
-        'Amazon Bedrock (Multimodal Extraction via Connector Gateway)',
-        'WorkOS (Enterprise SSO, Directory Sync & Audit Logs via Connector Gateway)',
-        'Pinecone (Semantic Fraud & Policy Memory via Connector Gateway)',
-        'Deepgram (Voice STT/TTS via Connector Gateway)'
-      ]
-    },
+    connectedProcessors: [
+      'Fly.io Sprites (Hardware-Isolated Compute & Whole-Disk Checkpoints)',
+      'Box (Receipt Dropzone, Policy Vault & Approved Evidence Archive via Connector Gateway)',
+      'Deepgram (Voice STT/TTS via Connector Gateway)',
+      'Pinecone (Semantic Fraud & Policy Memory via Connector Gateway)',
+      'WorkOS (Org-Chart Routing & Immutable Audit Logs via Connector Gateway)'
+    ],
     activePolicySnapshot: {
       policyVersion: store.policy?.policyVersion,
       baseCurrency: store.policy?.baseCurrency,
-      policyDocUrl: store.policy?.policyDocUrl,
-      maxReceiptAgeDays: store.policy?.maxReceiptAgeDays,
-      receiptRequiredAboveMinor: store.policy?.receiptRequiredAboveMinor,
-      categories: store.policy?.categories
+      policyDocUrl: store.policy?.policyDocUrl
     },
-    rbacRoleMatrix: (store.personas ?? []).map(p => ({ accountId: p.id, name: p.name, roles: p.roles })),
-    activeDelegations: (store.delegations ?? []).filter(d => !d.revoked),
     legalHoldManifest: store.legalHolds ?? [],
     antiBriberyFindings: screenAntiBriberyCompliance(store.claims ?? []),
     claimLedgerSummary: (store.claims ?? []).map(c => ({
@@ -180,14 +168,13 @@ export function buildRegulatorAuditPack(store, actor, options = {}) {
       approverId: c.approverId ?? null,
       mergedPdfChecksum: c.mergedPacket?.checksum ?? null,
       boxFileId: c.mergedPacket?.boxFileId ?? null,
-      s3Key: c.mergedPacket?.s3Key ?? null,
       eventCount: (c.events ?? []).length
     }))
   };
 
   const json = JSON.stringify(pack, null, 2);
   return {
-    filename: `claimIT-Sprite-AuditPack-${store.entityId}-${new Date().toISOString().slice(0, 10)}.json`,
+    filename: `claimIT-AuditPack-${store.entityId}-${new Date().toISOString().slice(0, 10)}.json`,
     checksum: computeDeterministicChecksum(json),
     pack,
     json

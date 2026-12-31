@@ -129,7 +129,7 @@ export function applyProposalToDraft(claim, actor, proposal) {
           page: proposal.page ?? 1,
           confidence: proposal.confidence ?? 'medium',
           evidenceQuote: proposal.evidenceQuote ?? '',
-          modelVersion: proposal.modelVersion ?? 'amazon-bedrock'
+          modelVersion: proposal.modelVersion ?? 'sprite-extractor'
         }
       }
     };

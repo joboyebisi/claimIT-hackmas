@@ -23,7 +23,7 @@ export const ROLES = Object.freeze({
   finance: {
     id: 'finance',
     label: 'Finance Ops / AP',
-    description: 'Verify bank profiles, reserve & close export batches, export BACS/SEPA/CSV, archive to AWS S3 & Box, and reconcile.',
+    description: 'Verify bank profiles, reserve & close export batches, export BACS/SEPA/CSV, archive to Box, and reconcile.',
     permissions: ['claim:read_entity', 'claim:return_finance', 'claim:batch_export', 'claim:reconcile', 'invoice:three_way_match']
   },
   auditor: {
