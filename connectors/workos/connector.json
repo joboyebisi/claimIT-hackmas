@@ -1,0 +1,60 @@
+{
+  "$schema": "https://raw.githubusercontent.com/superfly/sprites-connectors/main/v1/schema.json",
+  "format_version": 1,
+  "name": "workos",
+  "display_name": "WorkOS",
+  "tier": "community",
+  "owner": "claimIT-hackmas",
+  "base_url": "https://api.workos.com",
+  "description": "Enterprise Directory Sync, AuthKit user lookup, and immutable Audit Logs",
+  "long_description": "Bring a WorkOS API key; the Fly.io Sprites gateway holds it centrally off your Sprite. Allows your agent to sync Directory Sync users/groups for automatic independent approver routing and stream tamper-evident events to WorkOS Audit Logs.",
+  "website_url": "https://dashboard.workos.com",
+  "auth": "bearer",
+  "allowed_paths": [
+    { "methods": ["GET"], "pattern": "/organizations" },
+    { "methods": ["GET"], "pattern": "/directory_users" },
+    { "methods": ["GET"], "pattern": "/directory_groups" },
+    { "methods": ["GET"], "pattern": "/user_management/users" },
+    { "methods": ["POST"], "pattern": "/audit_logs/events" }
+  ],
+  "probe": {
+    "method": "GET",
+    "path": "/organizations?limit=1",
+    "label": "WorkOS organizations",
+    "receive_timeout": 10000,
+    "expect": [
+      ["data", "list"]
+    ]
+  },
+  "examples": [
+    {
+      "title": "List Directory Sync users for org-chart approver routing",
+      "path": "/directory_users?limit=20"
+    },
+    {
+      "title": "Emit an immutable Audit Log event",
+      "method": "POST",
+      "path": "/audit_logs/events",
+      "json": {
+        "organization_id": "org_example",
+        "event": { "action": "claimit.claim_approved" }
+      }
+    }
+  ],
+  "discovery": {
+    "categories": ["identity", "security"],
+    "keywords": ["workos", "sso", "directory sync", "rbac", "audit logs"]
+  },
+  "icon_svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/><path d='M12 22V12'/><path d='M3 7l9 5 9-5'/></svg>",
+  "icon_bg_class": "bg-indigo-500/20",
+  "presentation": {
+    "tagline": "Sync org-chart approvers and emit immutable enterprise Audit Logs with zero WorkOS keys on your Sprite.",
+    "setup": "Copy your WorkOS API key from dashboard.workos.com into the Fly.io Connectors dashboard.",
+    "notices": [
+      {
+        "title": "Scope",
+        "body": "Read-only Directory Sync & User Management plus write-only Audit Logs streaming."
+      }
+    ]
+  }
+}

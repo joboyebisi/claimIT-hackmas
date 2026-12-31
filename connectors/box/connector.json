@@ -1,0 +1,58 @@
+{
+  "$schema": "https://raw.githubusercontent.com/superfly/sprites-connectors/main/v1/schema.json",
+  "format_version": 1,
+  "name": "box",
+  "display_name": "Box",
+  "tier": "community",
+  "owner": "claimIT-hackmas",
+  "base_url": "https://api.box.com",
+  "description": "Read and archive expense receipts, policy docs, and audit rooms in Box",
+  "long_description": "Bring a Box OAuth2 or Developer access token; the Fly.io Sprites gateway keeps it off your Sprite and injects it as a Bearer token. Supports listing watched receipt inbox folders, downloading policy markdown files, creating Regulator Audit Room folders, and uploading approved Evidence Packet PDFs.",
+  "website_url": "https://app.box.com/developers/console",
+  "auth": "bearer",
+  "allowed_paths": [
+    { "methods": ["GET"], "pattern": "/2.0/users/me" },
+    { "methods": ["GET"], "pattern": "/2.0/folders/:folder_id/items" },
+    { "methods": ["POST", "PUT"], "pattern": "/2.0/folders" },
+    { "methods": ["GET", "PUT"], "pattern": "/2.0/folders/:folder_id" },
+    { "methods": ["GET"], "pattern": "/2.0/files/:file_id" },
+    { "methods": ["GET"], "pattern": "/2.0/files/:file_id/content" },
+    { "methods": ["POST"], "pattern": "/2.0/files/content" }
+  ],
+  "probe": {
+    "method": "GET",
+    "path": "/2.0/users/me",
+    "label": "authenticated Box user",
+    "receive_timeout": 10000,
+    "expect": [
+      ["type", "eq", "user"],
+      ["id", "text"]
+    ]
+  },
+  "examples": [
+    {
+      "title": "Verify authenticated Box user",
+      "path": "/2.0/users/me"
+    },
+    {
+      "title": "List files inside Box folder 0 (root) or your /ClaimIT/Inbox folder",
+      "path": "/2.0/folders/0/items"
+    }
+  ],
+  "discovery": {
+    "categories": ["storage", "productivity"],
+    "keywords": ["box", "files", "documents", "vault", "receipts", "audit"]
+  },
+  "icon_svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><rect x='3' y='5' width='18' height='14' rx='2'/><path d='M7 10h10M7 14h6'/></svg>",
+  "icon_bg_class": "bg-blue-500/20",
+  "presentation": {
+    "tagline": "Watch Box receipt dropzones and archive Evidence Packet PDFs without putting Box tokens on your Sprite.",
+    "setup": "Create a Box app in app.box.com/developers/console and paste a scoped access token into the Fly.io Connectors dashboard.",
+    "notices": [
+      {
+        "title": "Zero-Secret Isolation",
+        "body": "The Fly.io gateway stores your Box token centrally and strips/injects auth headers transparently so the Sprite never sees the token."
+      }
+    ]
+  }
+}

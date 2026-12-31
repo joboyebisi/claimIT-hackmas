@@ -1,0 +1,62 @@
+{
+  "name": "claimit-sprite",
+  "description": "Autonomous personal & team expense, receipt forensics, and supplier invoice agent running on Fly.io Sprites with zero-secret Connectors.",
+  "runtime": "nodejs22+",
+  "service": {
+    "name": "claimit-agent",
+    "cmd": "node",
+    "args": ["src/server.mjs"],
+    "port": 8080,
+    "healthPath": "/api/health"
+  },
+  "storage": {
+    "sqlitePath": "./data/claimit.sqlite",
+    "packetsDir": "./data/packets"
+  },
+  "checkpoints": {
+    "autoBeforeBatchClose": true,
+    "autoBeforeLegalHold": true
+  },
+  "connectors": [
+    {
+      "name": "box",
+      "required": true,
+      "role": "Receipt Dropzone Watcher, Policy Vault, Approved Evidence Packet Archive & Regulator Audit Rooms"
+    },
+    {
+      "name": "pinecone",
+      "required": false,
+      "role": "Semantic Cross-Claim Fraud Graph, Policy RAG Citations & Vendor/GL Memory"
+    },
+    {
+      "name": "deepgram",
+      "required": false,
+      "role": "Nova-3 Voice Expense Capture (STT) & Aura-2 Spoken Executive Approval Briefs (TTS)"
+    },
+    {
+      "name": "workos",
+      "required": false,
+      "role": "Enterprise SSO, Directory Sync Org-Chart Approver Routing & Immutable Audit Logs"
+    },
+    {
+      "name": "amazon_bedrock",
+      "required": false,
+      "role": "AWS Primary Multimodal Receipt Vision & Agentic Reasoning (Zero IAM keys on Sprite)"
+    },
+    {
+      "name": "s3",
+      "required": false,
+      "role": "AWS S3 7-Year Statutory Compliance & Legal Hold Immutable Archive"
+    },
+    {
+      "name": "agentmail",
+      "required": false,
+      "role": "Email-to-Claim Receipt Forwarding Inbox Poller"
+    },
+    {
+      "name": "stripe",
+      "required": false,
+      "role": "Read-Only Corporate Card & Vendor Invoice Reconciliation"
+    }
+  ]
+}

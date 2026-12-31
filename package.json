@@ -1,0 +1,19 @@
+{
+  "name": "claimit-sprite",
+  "version": "1.0.0",
+  "description": "Agentic-first expense claims, AI receipt forensics, supplier invoices & zero-seat reimbursements — running natively on a Fly.io Sprite with zero-secret Sprites Connectors (Box, Pinecone, Deepgram, WorkOS, Amazon Bedrock, AWS S3, AgentMail, Stripe).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs",
+    "test": "node --test",
+    "connectors:check": "node scripts/setup-connectors.mjs",
+    "sprite:deploy": "bash scripts/deploy-sprite.sh"
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1"
+  }
+}
