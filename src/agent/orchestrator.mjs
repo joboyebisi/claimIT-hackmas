@@ -67,6 +67,10 @@ function buildCleanWorkspaceState() {
     personas,
     delegations: [],
     payeeMappings: { 'acct-alex': 'EMP-10042', 'acct-samira': 'EMP-10018', 'acct-maya': 'EMP-10011', 'acct-northstar': 'VND-88410' },
+    addresses: {
+      'acct-alex': [{ id: 'addr-alex-1', line1: '42 Bishopsgate', city: 'London', postcode: 'EC2N 4AH', country: 'United Kingdom', isPrimary: true }]
+    },
+    onboardingInvites: [],
     bankProfiles: { 'acct-alex': alexBank },
     claims: [],
     batches: [],
@@ -76,7 +80,7 @@ function buildCleanWorkspaceState() {
     agentFeed: [{
       id: 'msg-welcome', role: 'agent',
       title: 'Workspace ready — zero prefilled records',
-      text: 'Click "File New Claim" to upload real receipts or enter expenses, ask me to explain any expense policy aloud via Deepgram, pull receipts from Box, or load the End-to-End Demo Dataset when presenting.',
+      text: 'Click "File New Claim" to open the 4-step Agentic Claim Studio (drop & order receipts, auto-extract items, check policy with Deepgram before submitting), or load the End-to-End Demo Dataset when presenting.',
       skillsUsed: ['receipt-intake', 'policy-advisor', 'voice-concierge'],
       connectorsUsed: ['box', 'deepgram', 'pinecone', 'resend'],
       at: new Date().toISOString()
@@ -183,6 +187,8 @@ export class ClaimITAgentOrchestrator {
     const saved = db.loadWorkspaceState();
     this.state = saved || buildCleanWorkspaceState();
     if (!this.state.emailOutbox) this.state.emailOutbox = [];
+    if (!this.state.addresses) this.state.addresses = { 'acct-alex': [{ id: 'addr-alex-1', line1: '42 Bishopsgate', city: 'London', postcode: 'EC2N 4AH', country: 'United Kingdom', isPrimary: true }] };
+    if (!this.state.onboardingInvites) this.state.onboardingInvites = [];
     if (!this.state.fromEmail) this.state.fromEmail = 'claimIT Finance <expenses@onboarding.resend.dev>';
     if (!saved) this.persist();
   }
@@ -325,6 +331,8 @@ export class ClaimITAgentOrchestrator {
       claims: enrichedClaims,
       batches: this.state.batches,
       bankProfiles: scopedBankProfiles,
+      addresses: this.state.addresses ?? {},
+      onboardingInvites: this.state.onboardingInvites ?? [],
       legalHolds: this.state.legalHolds,
       antiBriberyFindings: screenAntiBriberyCompliance(this.state.claims),
       guestInvitations: this.state.guestInvitations,
@@ -562,8 +570,8 @@ export class ClaimITAgentOrchestrator {
     return { ok: true, costCentre: entry };
   }
 
-  // ---- People, RBAC & Delegations ----
-  async inviteEmployee(actorId, { name, email, title = 'Staff Member', department = 'Operations', costCentre = 'ENG-PLAT', roles = ['employee'] }) {
+  // ---- People, RBAC, Employee Self-Onboarding & Addresses ----
+  async inviteEmployee(actorId, { name, email, title = 'Staff Member', department = 'Operations', costCentre = 'ENG-PLAT', roles = ['employee'], baseUrl = '' }) {
     const actor = this.getActor(actorId);
     requirePermission(actor, 'rbac:manage', null, { delegations: this.state.delegations });
     if (!name?.trim() || !email?.includes('@')) throw new Error('Full name and valid corporate email are required.');
@@ -573,15 +581,101 @@ export class ClaimITAgentOrchestrator {
     this.state.personas.push(user);
     this.state.payeeMappings[id] = `EMP-${Math.floor(10000 + Math.random() * 89999)}`;
 
+    const token = `onb-${randomUUID().slice(0, 10)}`;
+    const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+    const portalLink = `${baseUrl || 'https://claimit-hackmas-cavrj.sprites.app'}/onboard/${token}`;
+    const invite = { token, otpCode, userId: id, name: user.name, email: user.email, title: user.title, department: user.department, costCentre, roles: safeRoles, status: 'invited', createdAt: new Date().toISOString(), completedAt: null };
+    this.state.onboardingInvites = [invite, ...(this.state.onboardingInvites ?? [])];
+
     const mail = await this.dispatchEmail({
       template: 'employee_onboarding', to: user.email,
-      subject: `Welcome to ${this.state.entityName} Expenses (claimIT)`,
-      text: `Hi ${user.name},\n\nYou have been provisioned on ${this.state.entityName}'s claimIT workspace with role(s): ${safeRoles.join(', ')} (Cost Centre: ${costCentre}).\n\nNext steps:\n1. Verify your payout bank rail (UK BACS / SEPA IBAN / US ACH).\n2. Listen to our spoken Policy Guide (${this.state.policy.policyVersion}) synced from Box.\n3. Click "File New Claim" or drop receipts in Box ${this.state.boxInboxPath}.`
+      subject: `Welcome to ${this.state.entityName} Expenses — Complete Your Bank & Profile Setup`,
+      text: `Hi ${user.name},\n\nYou have been invited to ${this.state.entityName}'s claimIT workspace with role(s): ${safeRoles.join(', ')} (Cost Centre: ${costCentre}).\n\nComplete your onboarding (Address & Payout Bank Details):\nOnboarding Link: ${portalLink}\n6-Digit Invite Code: ${otpCode}\n\nOnce completed, you can drop receipts, verify against policy aloud via Deepgram, and get reimbursed automatically.`
     });
-    await this.workos.emitAuditEvent({ action: 'user_provisioned', actorId: actor.id, actorName: actor.name, targetId: id, metadata: { roles: safeRoles, costCentre } });
+    await this.workos.emitAuditEvent({ action: 'user_provisioned', actorId: actor.id, actorName: actor.name, targetId: id, metadata: { roles: safeRoles, costCentre, onboardingToken: token } });
     this.persist();
     this.broadcast('state_updated', { reason: 'user_invited' });
-    return { ok: true, user, email: mail.record };
+    return { ok: true, user, invite, portalLink, email: mail.record };
+  }
+
+  async completeEmployeeOnboarding(token, payload = {}) {
+    const invite = (this.state.onboardingInvites ?? []).find(i => i.token === token);
+    if (!invite) throw new Error('Invalid or expired employee onboarding invitation.');
+    if (String(payload.otpCode || '').trim() !== invite.otpCode) throw new Error('Invalid 6-digit onboarding code.');
+    const user = this.state.personas.find(p => p.id === invite.userId);
+    if (!user) throw new Error('Employee account not found.');
+
+    // 1. Save employee address
+    const addr = payload.address || {};
+    if (addr.line1?.trim()) {
+      const addrEntry = {
+        id: `addr-${randomUUID().slice(0, 6)}`,
+        line1: addr.line1.trim(),
+        city: String(addr.city || 'London').trim(),
+        postcode: String(addr.postcode || '').trim(),
+        country: String(addr.country || 'United Kingdom').trim(),
+        isPrimary: true
+      };
+      this.state.addresses[user.id] = [addrEntry];
+    }
+
+    // 2. Save & validate employee bank account (flagged pending Finance verification for BEC protection)
+    const bank = saveClaimantBankProfile(this.state.bankProfiles[user.id] ?? null, {
+      accountId: user.id,
+      legalName: payload.legalName || user.name,
+      email: user.email,
+      department: user.department,
+      rail: payload.rail || 'uk_bacs',
+      bankName: payload.bankName || 'Barclays Bank PLC',
+      accountHolderName: payload.legalName || user.name,
+      sortCode: payload.sortCode,
+      accountNumber: payload.accountNumber,
+      iban: payload.iban,
+      bic: payload.bic,
+      routingNumber: payload.routingNumber
+    }, user.id);
+    bank.verifiedByFinance = false;
+    this.state.bankProfiles[user.id] = bank;
+
+    user.status = 'active';
+    invite.status = 'completed';
+    invite.completedAt = new Date().toISOString();
+
+    const financeLead = this.state.personas.find(p => p.roles.includes('finance'));
+    if (financeLead) {
+      await this.dispatchEmail({
+        template: 'employee_onboarding_completed', to: financeLead.email,
+        subject: `[Bank Verification Needed] ${user.name} completed onboarding`,
+        text: `${user.name} (${user.email}) completed self-onboarding and added payout bank rail ${bank.maskedSummary}. Verify in Finance to enable automated disbursement.`
+      });
+    }
+    await this.workos.emitAuditEvent({ action: 'employee_onboarding_completed', actorId: user.id, actorName: user.name, targetId: user.id, metadata: { maskedBank: bank.maskedSummary } });
+    this.persist();
+    this.broadcast('state_updated', { reason: 'employee_onboarded', userId: user.id });
+    return { ok: true, user, bankProfile: getScopedBankProfileView(bank, user, { delegations: this.state.delegations }), addresses: this.state.addresses[user.id] ?? [] };
+  }
+
+  saveAddress(actorId, { line1, city, postcode, country = 'United Kingdom', isPrimary = true } = {}) {
+    const actor = this.getActor(actorId);
+    if (!line1?.trim() || !city?.trim()) throw new Error('Address line 1 and city are required.');
+    const list = this.state.addresses[actor.id] ?? [];
+    if (isPrimary) list.forEach(a => { a.isPrimary = false; });
+    const entry = { id: `addr-${randomUUID().slice(0, 6)}`, line1: line1.trim(), city: city.trim(), postcode: String(postcode || '').trim(), country: String(country || 'United Kingdom').trim(), isPrimary: Boolean(isPrimary) };
+    list.unshift(entry);
+    this.state.addresses[actor.id] = list;
+    this.persist();
+    this.broadcast('state_updated', { reason: 'address_saved' });
+    return { ok: true, address: entry, addresses: list };
+  }
+
+  deleteAddress(actorId, addressId) {
+    const actor = this.getActor(actorId);
+    const list = (this.state.addresses[actor.id] ?? []).filter(a => a.id !== addressId);
+    if (list.length > 0 && !list.some(a => a.isPrimary)) list[0].isPrimary = true;
+    this.state.addresses[actor.id] = list;
+    this.persist();
+    this.broadcast('state_updated', { reason: 'address_deleted' });
+    return { ok: true, addresses: list };
   }
 
   async updateUserRoles(actorId, targetUserId, roles) {
@@ -699,7 +793,7 @@ export class ClaimITAgentOrchestrator {
     return { ok: true, claim: await this.enrichClaim(claim) };
   }
 
-  async updateDraftLine(actorId, claimId, { lineId, merchant, amountDecimal, category, currency, exceptionReason, purpose } = {}) {
+  async updateDraftLine(actorId, claimId, { lineId, merchant, description, amountDecimal, category, date, currency, exceptionReason, purpose } = {}) {
     const claim = this.state.claims.find(c => c.id === claimId);
     if (!claim || !['draft', 'changesRequested'].includes(claim.status)) throw new Error('Only editable draft claims can be modified.');
     if (typeof purpose === 'string' && purpose.trim()) claim.draftData.purpose = purpose.trim();
@@ -707,7 +801,9 @@ export class ClaimITAgentOrchestrator {
       const line = claim.draftData.lines.find(l => l.id === lineId);
       if (line) {
         if (typeof merchant === 'string' && merchant.trim()) line.merchant = merchant.trim();
+        if (typeof description === 'string') line.description = description.trim();
         if (typeof category === 'string' && category.trim()) line.category = category.trim();
+        if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) line.date = date;
         if (typeof currency === 'string' && /^[A-Z]{3}$/.test(currency)) line.currency = currency;
         if (amountDecimal !== undefined) { const minor = parseMinorUnits(String(amountDecimal), line.currency); if (minor) line.amountMinor = minor; }
         if (typeof exceptionReason === 'string') line.exceptionReason = exceptionReason.trim();
@@ -717,6 +813,203 @@ export class ClaimITAgentOrchestrator {
     this.persist();
     this.broadcast('state_updated', { reason: 'draft_edited', claimId });
     return { ok: true, claim: await this.enrichClaim(claim) };
+  }
+
+  async addDraftLine(actorId, claimId, payload = {}) {
+    const claim = this.state.claims.find(c => c.id === claimId);
+    if (!claim || !['draft', 'changesRequested'].includes(claim.status)) throw new Error('Only editable draft claims can be modified.');
+    const currency = payload.currency || claim.draftData.reimbursementCurrency || 'GBP';
+    const amountMinor = parseMinorUnits(String(payload.amountDecimal || '0'), currency);
+    if (!amountMinor) throw new Error('Enter a valid positive amount.');
+    const linked = claim.receipts?.[0] ?? null;
+    const line = {
+      id: `line-${claim.draftData.lines.length + 1}-${randomUUID().slice(0, 4)}`,
+      merchant: String(payload.merchant || 'Merchant').trim(),
+      description: String(payload.description || 'Business expense item').trim(),
+      category: payload.category || 'meals',
+      date: payload.date || new Date().toISOString().slice(0, 10),
+      currency,
+      amountMinor,
+      receiptId: linked?.id || '',
+      receiptPage: 1,
+      receiptSha256: linked?.sha256,
+      exceptionReason: String(payload.exceptionReason || '').trim(),
+      reviewed: true
+    };
+    claim.draftData.lines.push(line);
+    this.persist();
+    this.broadcast('state_updated', { reason: 'line_added', claimId });
+    return { ok: true, line, claim: await this.enrichClaim(claim) };
+  }
+
+  async deleteDraftLine(actorId, claimId, lineId) {
+    const claim = this.state.claims.find(c => c.id === claimId);
+    if (!claim || !['draft', 'changesRequested'].includes(claim.status)) throw new Error('Only editable draft claims can be modified.');
+    claim.draftData.lines = claim.draftData.lines.filter(l => l.id !== lineId);
+    this.persist();
+    this.broadcast('state_updated', { reason: 'line_deleted', claimId });
+    return { ok: true, claim: await this.enrichClaim(claim) };
+  }
+
+  async removeDraftReceipt(actorId, claimId, receiptId) {
+    const claim = this.state.claims.find(c => c.id === claimId);
+    if (!claim || !['draft', 'changesRequested'].includes(claim.status)) throw new Error('Only editable draft claims can be modified.');
+    claim.receipts = (claim.receipts ?? []).filter(r => r.id !== receiptId);
+    this.receiptBlobs.delete(receiptId);
+    if (claim.receipts.length > 0) {
+      await this.mergeClaimPacket(actorId, claimId);
+    } else {
+      claim.mergedPacket = null;
+      this.persist();
+    }
+    this.broadcast('state_updated', { reason: 'receipt_removed', claimId });
+    return { ok: true, claim: await this.enrichClaim(claim) };
+  }
+
+  // ---- Sample 5-Receipt Real PDF Trip Generator (Demonstrates Adobe-Acrobat-Free Ordering & Auto-Extraction!) ----
+  async createSampleTripDraft(actorId) {
+    const actor = this.getActor(actorId);
+    const claimId = this.nextId('CLM');
+    const samples = [
+      { filename: 'Hotel-Receipt-Edinburgh.pdf', merchant: 'The Caledonian Hotel Edinburgh', description: 'Hotel + Breakfast (2 nights: £130 + £4.40 x 2)', category: 'lodging', date: '2026-12-26', amountMinor: 26880, producer: 'Opera PMS Billing', pages: ['THE CALEDONIAN HOTEL EDINBURGH\nRoom Stay (25-27 Dec): GBP 260.00', 'BREAKFAST & FINAL VAT RECEIPT\n25/Dec Breakfast: GBP 4.40\n26/Dec Breakfast: GBP 4.40\nTotal Paid: GBP 268.80'] },
+      { filename: 'Chatham-to-London-Return.pdf', merchant: 'Trainline (Southeastern Rail)', description: 'Chatham to London St Pancras Return', category: 'transport', date: '2026-12-25', amountMinor: 3769, producer: 'Trainline Ticketing Engine', pages: ['TRAINLINE E-TICKET RECEIPT\nRoute: Chatham to London Return\nVAT No: 791 7261 06\nTotal Paid: GBP 37.69'] },
+      { filename: 'London-to-Edinburgh-Return.pdf', merchant: 'Trainline (LNER Rail)', description: 'London Kings Cross to Edinburgh Waverley Return', category: 'transport', date: '2026-12-25', amountMinor: 15989, producer: 'Trainline Ticketing Engine', pages: ['TRAINLINE E-TICKET RECEIPT\nRoute: London to Edinburgh Return (Standard Class)\nVAT No: 791 7261 06\nTotal Paid: GBP 159.89'] },
+      { filename: '25Dec-Dinner-Receipt.pdf', merchant: 'Dishoom Edinburgh', description: 'Evening Dinner (25 Dec)', category: 'meals', date: '2026-12-25', amountMinor: 1584, producer: 'Toast POS Receipt', pages: ['DISHOOM EDINBURGH\nDate: 2026-12-25\nDinner & Soft Drink\nTotal Paid: GBP 15.84'] },
+      { filename: '26Dec-Dinner-Receipt.pdf', merchant: 'The Witchery Edinburgh', description: 'Evening Dinner with Workshop Partner (26 Dec)', category: 'meals', date: '2026-12-26', amountMinor: 3228, producer: 'Square POS Receipt', pages: ['THE WITCHERY EDINBURGH\nDate: 2026-12-26\nEvening Meal\nTotal Paid: GBP 32.28'] }
+    ];
+
+    const receipts = [];
+    const lines = [];
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const pdfDoc = await pdfLib.PDFDocument.create();
+      pdfDoc.setCreator(s.producer);
+      pdfDoc.setTitle(s.filename);
+      const font = await pdfDoc.embedFont(pdfLib.StandardFonts.Helvetica);
+      const fontBold = await pdfDoc.embedFont(pdfLib.StandardFonts.HelveticaBold);
+      for (const pageText of s.pages) {
+        const p = pdfDoc.addPage([595, 842]);
+        p.drawText(s.merchant.toUpperCase(), { x: 54, y: 760, size: 15, font: fontBold });
+        p.drawText(`Receipt #${i + 1} · ${s.filename}`, { x: 54, y: 738, size: 10, font });
+        let y = 700;
+        for (const row of pageText.split('\n')) {
+          p.drawText(row, { x: 54, y, size: 11, font });
+          y -= 20;
+        }
+      }
+      const bytes = Buffer.from(await pdfDoc.save());
+      const rcptId = `rcpt-trip-${i + 1}-${randomUUID().slice(0, 5)}`;
+      const sha = computeDeterministicChecksum(`${claimId}:${s.filename}:${bytes.length}`);
+      this.receiptBlobs.set(rcptId, bytes);
+      receipts.push({
+        id: rcptId, filename: s.filename, mediaType: 'application/pdf', pageCount: s.pages.length, sha256: sha,
+        pdfProducer: s.producer, pdfCreator: s.producer,
+        pages: s.pages.map((txt, pi) => ({ page: pi + 1, label: `Page ${pi + 1}`, ocrText: txt }))
+      });
+      lines.push({
+        id: `line-trip-${i + 1}`, merchant: s.merchant, description: s.description, category: s.category,
+        date: s.date, currency: 'GBP', amountMinor: s.amountMinor, receiptId: rcptId, receiptPage: s.pages.length,
+        receiptSha256: sha, exceptionReason: '', reviewed: true
+      });
+    }
+
+    const draft = createDraft(claimId, actor.id, {
+      claimType: 'expense', costCentre: actor.costCentre || 'ENG-PLAT',
+      purpose: 'Edinburgh Research Trip (Hotel, Rail & Meals — 5 Receipts Auto-Extracted)',
+      reimbursementCurrency: 'GBP', receipts, lines, source: 'agent_studio_sample'
+    });
+    const merged = await mergeEvidencePacket(pdfLib, this.hydrateReceiptsForMerge(receipts), {
+      claimId, claimType: 'expense', purpose: draft.draftData.purpose, claimantName: actor.name, costCentre: draft.costCentre, includeCoverIndex: true
+    });
+    const diskPath = this.db.savePacketPdf(claimId, merged.pdfBytes);
+    draft.mergedPacket = { filename: merged.filename, totalPages: merged.totalPages, coverPage: merged.coverPage, checksum: merged.checksum, diskPath, pageMapEntries: [...merged.pageMap.entries()] };
+    for (const l of draft.draftData.lines) { const m = merged.pageMap.get(l.receiptId); if (m) { l.mergedPage = m.startPage; l.mergedRange = m.rangeLabel; } }
+
+    const sem = await this.pinecone.findSemanticDuplicateReceipts(draft);
+    draft.semanticMatches = sem.matches;
+    await this.pinecone.upsertClaimMemory(draft);
+    this.state.claims.unshift(draft);
+    this.persist();
+
+    const enriched = await this.enrichClaim(draft);
+    this.pushAgentMessage({
+      role: 'agent',
+      title: `Extracted 5 trip receipts & merged ${merged.totalPages}-page Evidence PDF (${claimId})`,
+      text: `Hotel £268.80 + Travel £197.58 + Meals £48.12 = £514.50. Reorder receipts, check policy, and submit — no Adobe Acrobat or manual calculator needed!`,
+      claimId, skillsUsed: ['receipt-intake', 'forensic-shield'], connectorsUsed: ['pinecone']
+    });
+    this.broadcast('state_updated', { reason: 'sample_trip_created', claimId });
+    return { ok: true, claim: enriched };
+  }
+
+  // ---- Pre-Submission Policy Check (Check & Fix Before Submitting!) ----
+  async checkDraftPolicy(actorId, claimId) {
+    const actor = this.getActor(actorId);
+    const claim = this.state.claims.find(c => c.id === claimId);
+    if (!claim) throw new Error(`Claim ${claimId} not found.`);
+    const lines = claim.draftData?.lines ?? claim.submission?.lines ?? [];
+    const reimbCcy = claim.draftData?.reimbursementCurrency ?? 'GBP';
+    const quotes = new Map();
+    lines.forEach((l, i) => {
+      if (l.currency !== reimbCcy) {
+        const q = getReferenceFxQuote(l.currency, reimbCcy, l.date || new Date().toISOString().slice(0, 10));
+        if (q) quotes.set(i, q);
+      }
+    });
+    const polEval = evaluatePolicy(
+      { claimType: claim.claimType, purpose: claim.draftData?.purpose || 'Expense Claim', lines, invoiceMetadata: claim.draftData?.invoiceMetadata },
+      this.state.policy,
+      { referenceDate: new Date().toISOString().slice(0, 10), claimId: claim.id, claimantId: claim.claimantId, purchaseOrders: this.state.purchaseOrders, quotes }
+    );
+    const enriched = await this.enrichClaim(claim);
+    const cc = this.state.costCentres.find(c => c.code === (claim.costCentre || actor.costCentre)) ?? this.state.costCentres[0];
+    const route = resolveApproverRoute(actor.id, cc);
+    const approver = route.ok ? this.state.personas.find(p => p.id === route.approverId) : null;
+
+    // Auto-build clean category breakdown summary (replaces manual calculator!)
+    const byCat = new Map();
+    let totalMinor = 0;
+    for (const l of lines) {
+      totalMinor += l.amountMinor || 0;
+      const key = l.category || 'other';
+      const arr = byCat.get(key) || [];
+      arr.push(l);
+      byCat.set(key, arr);
+    }
+    const summaryParts = [...byCat.entries()].map(([cat, items]) => {
+      const catSum = items.reduce((s, x) => s + (x.amountMinor || 0), 0);
+      const label = this.state.policy.categories[cat]?.label || cat;
+      const detail = items.map(x => `${formatMinorUnits(x.amountMinor, x.currency)} (${x.merchant})`).join(' + ');
+      return `${label}: ${detail} = ${formatMinorUnits(catSum, reimbCcy)}`;
+    });
+    const autoSummaryText = `${summaryParts.join('\n')}\nTotal Claimed: ${formatMinorUnits(totalMinor, reimbCcy)}`;
+
+    const hardBlocks = polEval.hardBlockers ?? [];
+    const softWarnings = polEval.softExceptions ?? [];
+    const unexplainedSoft = softWarnings.filter(w => w.requiresExplanation && !w.hasExplanation);
+
+    const passedChecks = [];
+    if (lines.length > 0) passedChecks.push(`${lines.length} line item${lines.length === 1 ? '' : 's'} extracted and summed automatically (${formatMinorUnits(totalMinor, reimbCcy)})`);
+    if (claim.mergedPacket) passedChecks.push(`All ${claim.receipts?.length || 0} receipt(s) merged into ${claim.mergedPacket.totalPages}-page Cover-Indexed PDF (SHA-256 verified)`);
+    if (enriched.forensics.highRiskCount === 0) passedChecks.push(`Pre-Payment Forensic Shield passed (${enriched.forensics.trustScore}/100 Trust Score)`);
+    if (hardBlocks.length === 0) passedChecks.push(`Zero hard policy violations under ${this.state.policy.policyVersion}`);
+    if (route.ok) passedChecks.push(`Independent approver routed via WorkOS Separation of Duties: ${approver?.name || route.approverId}`);
+
+    return {
+      ok: true,
+      claimId: claim.id,
+      policyVersion: this.state.policy.policyVersion,
+      readyToSubmit: hardBlocks.length === 0 && unexplainedSoft.length === 0 && lines.length > 0 && route.ok,
+      hardBlocks,
+      softWarnings,
+      unexplainedSoftCount: unexplainedSoft.length,
+      passedChecks,
+      autoSummaryText,
+      totalMinor,
+      totalFormatted: formatMinorUnits(totalMinor, reimbCcy),
+      approver: approver ? { id: approver.id, name: approver.name, title: approver.title } : null,
+      forensics: enriched.forensics
+    };
   }
 
   async ingestFromBox(actorId) {
@@ -994,12 +1287,45 @@ export class ClaimITAgentOrchestrator {
 
     const csvExport = generateErpCsv(result.batch, this.state.claims, { payeeMappings: this.state.payeeMappings, policy: this.state.policy });
     const boxBatch = await this.box.archiveEvidencePacket({ claimId: batchId, filename: csvExport.filename, pdfBytes: Buffer.from(csvExport.csv, 'utf8'), metadata: { batchId, checksum: csvExport.checksum } });
-    const batchRecord = { ...result.batch, checkpointId: cp.checkpointId, csvChecksum: csvExport.checksum, boxFileId: boxBatch.record.boxFileId };
+    const batchRecord = { ...result.batch, status: 'sealed', checkpointId: cp.checkpointId, csvChecksum: csvExport.checksum, boxFileId: boxBatch.record.boxFileId };
     this.state.batches.unshift(batchRecord);
     await this.workos.emitAuditEvent({ action: 'finance_batch_closed', actorId: actor.id, actorName: actor.name, targetId: batchId, metadata: { claimCount: eligible.length, totalMinor: result.batch.totalMinor, checkpointId: cp.checkpointId } });
     this.persist();
     this.broadcast('state_updated', { reason: 'batch_created', batchId });
     return { ok: true, batch: batchRecord, checkpoint: cp };
+  }
+
+  async markBatchDisbursed(actorId, batchId) {
+    const actor = this.getActor(actorId);
+    requirePermission(actor, 'claim:batch_export', null, { delegations: this.state.delegations });
+    const batch = this.state.batches.find(b => b.batchId === batchId);
+    if (!batch) throw new Error(`Batch ${batchId} not found.`);
+    if (batch.status === 'disbursed') return { ok: true, batch };
+
+    batch.status = 'disbursed';
+    batch.disbursedAt = new Date().toISOString();
+    batch.disbursedBy = actor.id;
+
+    for (const cid of batch.claimIds || []) {
+      const claim = this.state.claims.find(c => c.id === cid);
+      if (!claim) continue;
+      claim.status = 'paid';
+      claim.disbursedAt = batch.disbursedAt;
+      const recipientEmail = this.state.personas.find(p => p.id === claim.claimantId)?.email ?? claim.externalGuest?.email;
+      const bankSummary = this.state.bankProfiles[claim.claimantId]?.maskedSummary ?? 'Verified payout rail';
+      if (recipientEmail) {
+        const payCcy = batch.payoutCurrency || claim.submission?.currency || 'GBP';
+        await this.dispatchEmail({
+          template: 'payout_disbursed', to: recipientEmail,
+          subject: `[Paid] ${claim.id} · ${formatMinorUnits(claim.submission.totalMinor, payCcy)} disbursed to your bank`,
+          text: `Your reimbursement for ${claim.id} (${formatMinorUnits(claim.submission.totalMinor, payCcy)}) in Finance Batch ${batchId} has been disbursed to ${bankSummary}.`
+        });
+      }
+    }
+    await this.workos.emitAuditEvent({ action: 'finance_batch_disbursed', actorId: actor.id, actorName: actor.name, targetId: batchId, metadata: { claimCount: batch.claimIds?.length || 0, totalMinor: batch.totalMinor } });
+    this.persist();
+    this.broadcast('state_updated', { reason: 'batch_disbursed', batchId });
+    return { ok: true, batch };
   }
 
   exportBatchFile(actorId, batchId, format = 'csv') {

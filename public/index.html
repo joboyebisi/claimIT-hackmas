@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>claimIT — Modern Enterprise Expense &amp; Invoice Platform</title>
+  <title>claimIT — Agentic Enterprise Expense, Invoice &amp; Disbursement Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
@@ -11,6 +11,8 @@
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
   <div class="app-shell">
     <!-- Modern Enterprise Left Rail -->
     <aside class="rail">
@@ -24,17 +26,17 @@
         </a>
       </div>
 
-      <!-- Primary Sidebar Action CTA (Ramp / Linear style) -->
+      <!-- Primary Sidebar Action CTA -->
       <div class="rail-cta-wrap">
-        <button type="button" id="btn-open-new-claim" class="btn btn-primary btn-block">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <button type="button" id="btn-open-new-claim" class="btn btn-brand btn-block">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span>File New Claim</span>
         </button>
       </div>
 
       <nav class="rail-nav" aria-label="Primary workspace navigation">
         <div class="rail-group">
-          <div class="rail-label">Operations</div>
+          <div class="rail-label">My Workspace</div>
           <a href="#overview" data-tab="overview" class="rail-item active">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
             <span>Overview</span>
@@ -44,6 +46,14 @@
             <span>All Claims</span>
             <span class="rail-badge" id="cnt-claims">0</span>
           </a>
+          <a href="#profile" data-tab="profile" class="rail-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18"/><path d="M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M7 15h4"/></svg>
+            <span>My Bank &amp; Address</span>
+          </a>
+        </div>
+
+        <div class="rail-group">
+          <div class="rail-label">Enterprise Operations</div>
           <a href="#approvals" data-tab="approvals" class="rail-item">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
             <span>Approvals</span>
@@ -51,7 +61,7 @@
           </a>
           <a href="#payouts" data-tab="payouts" class="rail-item">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-            <span>Payouts &amp; Batches</span>
+            <span>Disbursement</span>
             <span class="rail-badge" id="cnt-payouts">0</span>
           </a>
           <a href="#guests" data-tab="guests" class="rail-item">
@@ -80,21 +90,21 @@
         </div>
 
         <div class="rail-group">
-          <div class="rail-label">Platform</div>
+          <div class="rail-label">Platform &amp; Fly.io</div>
           <a href="#setup" data-tab="setup" class="rail-item">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             <span>Enterprise Setup</span>
           </a>
           <a href="#connectors" data-tab="connectors" class="rail-item">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            <span>Integrations &amp; Sprite</span>
+            <span>Sprite &amp; Connectors</span>
           </a>
         </div>
       </nav>
 
       <div class="rail-footer">
         <div class="sprite-status">
-          <span class="status-led"></span>
+          <span class="status-led pulse-led"></span>
           <div style="min-width:0">
             <div class="sprite-title" id="sprite-status-title">Fly.io Sprite</div>
             <div class="sprite-sub">0 API keys on compute</div>
@@ -110,11 +120,15 @@
           <span class="crumb-org" id="topbar-org">ENT-UK-01</span>
           <span class="crumb-sep">/</span>
           <span class="crumb-page" id="topbar-page">Overview</span>
+          <span id="speaking-pill" class="speaking-pill hidden">
+            <span class="eq-bars"><i></i><i></i><i></i><i></i></span>
+            <span id="speaking-label">Deepgram Speaking</span>
+          </span>
         </div>
 
         <div class="topbar-right">
           <button type="button" id="btn-demo-toggle" class="btn btn-soft-accent btn-sm" title="Populate or reset end-to-end demo data">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             <span id="demo-toggle-label">Load Demo Data</span>
           </button>
 
@@ -143,143 +157,33 @@
     </div>
   </div>
 
-  <!-- Guided "+ File New Claim" Modal -->
-  <div id="new-claim-modal" class="modal" hidden>
-    <div class="modal-card modal-composer">
-      <div class="modal-head">
-        <div style="display:flex;align-items:center;gap:10px">
-          <span class="icon-tile indigo">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+  <!-- 4-Step Agentic Claim Studio Modal (Upload & Order -> Auto-Extract & Merged PDF -> Policy Check -> Attest & Submit) -->
+  <div id="claim-studio-modal" class="modal" hidden>
+    <div class="modal-card studio-modal">
+      <div class="modal-head studio-head">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="icon-tile indigo" style="width:38px;height:38px;border-radius:11px">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
           </span>
           <div>
-            <h3>File New Claim</h3>
-            <p class="muted">Upload real PDF/photo receipts, enter details, or speak with Deepgram.</p>
+            <h3>Agentic Claim Studio</h3>
+            <p class="muted">Drop &amp; order receipts &rarr; Agent extracts items &amp; merges PDF &rarr; Check policy before submitting.</p>
           </div>
         </div>
-        <button type="button" id="new-claim-close" class="icon-btn" aria-label="Close">
+        <button type="button" id="studio-close" class="icon-btn" aria-label="Close">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
 
-      <form id="new-claim-form" class="composer-body">
-        <div class="seg-control">
-          <button type="button" class="seg-opt active" data-claim-type="expense">Employee Expense</button>
-          <button type="button" class="seg-opt" data-claim-type="invoice">Supplier Invoice (3-Way PO)</button>
-        </div>
-        <input type="hidden" name="claimType" id="composer-claim-type" value="expense">
+      <!-- 4-Step Interactive Progress Stepper -->
+      <div class="studio-stepper" id="studio-stepper">
+        <button type="button" class="step-tab active" data-studio-step="1"><span class="step-dot">1</span><span>Upload &amp; Order Receipts</span></button>
+        <button type="button" class="step-tab" data-studio-step="2"><span class="step-dot">2</span><span>Review Extracted Items</span></button>
+        <button type="button" class="step-tab" data-studio-step="3"><span class="step-dot">3</span><span>Pre-Submit Policy Check</span></button>
+        <button type="button" class="step-tab" data-studio-step="4"><span class="step-dot">4</span><span>Bank, Attest &amp; Submit</span></button>
+      </div>
 
-        <!-- Real Receipt Drag & Drop inside Composer -->
-        <label class="dropzone" id="composer-dropzone" style="margin-top:14px">
-          <input type="file" id="composer-file-input" accept=".pdf,image/png,image/jpeg,.txt" multiple>
-          <div class="dropzone-left">
-            <span class="icon-tile emerald">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            </span>
-            <div>
-              <div style="font-weight:600;font-size:13.5px" id="composer-file-label">Drop receipt PDFs or photos here, or click to attach</div>
-              <div class="muted">Real PDF metadata is checked automatically by the 6-signal Forensic Shield.</div>
-            </div>
-          </div>
-          <span class="btn btn-secondary btn-sm">Choose Files</span>
-        </label>
-
-        <div class="form-grid" style="margin-top:16px">
-          <div class="field" style="grid-column:1/-1">
-            <label>Business Purpose</label>
-            <input name="purpose" id="composer-purpose" placeholder="e.g., Edinburgh Client Architecture Workshop" required>
-          </div>
-          <div class="field">
-            <label>Merchant / Supplier Name</label>
-            <input name="merchant" id="composer-merchant" placeholder="e.g., Dishoom Edinburgh" required>
-          </div>
-          <div class="field">
-            <label>Category</label>
-            <select name="category" id="composer-category">
-              <option value="meals">Meals &amp; Client Dining (Cap GBP 100)</option>
-              <option value="lodging">Hotel &amp; Lodging (Cap GBP 350)</option>
-              <option value="transport">Ground Transport &amp; Rail (Cap GBP 150)</option>
-              <option value="flights">Airfare (Cap GBP 1,200)</option>
-              <option value="supplies">Office &amp; Event Supplies (Cap GBP 200)</option>
-              <option value="consulting">Consulting &amp; Advisory (AP)</option>
-              <option value="software">Software &amp; Cloud Services (AP)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Amount</label>
-            <input name="amountDecimal" id="composer-amount" class="mono" placeholder="68.50" required>
-          </div>
-          <div class="field">
-            <label>Currency</label>
-            <select name="currency" id="composer-currency">
-              <option value="GBP">GBP (£)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="USD">USD ($)</option>
-              <option value="JPY">JPY (¥)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Expense Date</label>
-            <input name="date" type="date" id="composer-date" required>
-          </div>
-          <div class="field">
-            <label>Cost Centre (Auto-Routes Independent Approver)</label>
-            <select name="costCentre" id="composer-cc"></select>
-          </div>
-
-          <!-- Progressive Disclosure: Supplier Invoice AP Fields -->
-          <div class="field invoice-only hidden">
-            <label>Supplier Invoice Number</label>
-            <input name="invoiceNumber" class="mono" placeholder="INV-2026-901">
-          </div>
-          <div class="field invoice-only hidden">
-            <label>Vendor Tax / VAT ID</label>
-            <input name="vendorTaxId" class="mono" placeholder="GB-948271603">
-          </div>
-          <div class="field invoice-only hidden">
-            <label>Purchase Order Number (2-Way / 3-Way Match)</label>
-            <input name="poNumber" class="mono" placeholder="PO-4410">
-          </div>
-          <div class="field invoice-only hidden">
-            <label>Payment Due Date</label>
-            <input name="dueDate" type="date" id="composer-due-date">
-          </div>
-
-          <div class="field" style="grid-column:1/-1">
-            <label>Policy Justification / Attendee Note (optional — required if over category cap)</label>
-            <input name="exceptionReason" placeholder="e.g., 3 external attendees from UKRI research partner">
-          </div>
-        </div>
-
-        <!-- Inline Deepgram Voice Policy Explainer Bar inside Composer! -->
-        <div class="policy-voice-bar">
-          <div style="display:flex;align-items:center;gap:10px">
-            <span class="icon-tile violet">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-            </span>
-            <div>
-              <strong style="font-size:12.5px">Unsure about this category's policy limit?</strong>
-              <div class="muted" style="font-size:12px">Deepgram Aura-2 + Pinecone will explain the exact Box policy rule aloud.</div>
-            </div>
-          </div>
-          <button type="button" id="btn-composer-explain-policy" class="btn btn-violet btn-sm">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            <span>Explain Policy Aloud</span>
-          </button>
-        </div>
-
-        <label class="checkbox-row">
-          <input type="checkbox" id="composer-split-toggle">
-          <span>Apply 60% UKRI Research Grant (`GRT-UKRI-402`) / 40% Platform Engineering (`ENG-PLAT`) split funding</span>
-        </label>
-
-        <div class="composer-foot">
-          <button type="button" class="btn btn-secondary" id="btn-composer-draft">Save Draft</button>
-          <button type="submit" class="btn btn-primary">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            <span>File &amp; Submit Claim</span>
-          </button>
-        </div>
-      </form>
+      <div id="studio-body" class="studio-body"></div>
     </div>
   </div>
 
@@ -301,7 +205,7 @@
     </div>
 
     <div class="drawer-actions">
-      <button type="button" id="btn-drawer-mic" class="btn btn-primary btn-sm" style="flex:1">
+      <button type="button" id="btn-drawer-mic" class="btn btn-brand btn-sm" style="flex:1">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
         <span>Speak Expense or Policy Q</span>
       </button>

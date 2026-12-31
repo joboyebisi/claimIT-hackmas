@@ -138,6 +138,116 @@ test('Clean zero-prefilled start, File New Claim composer, Deepgram Spoken Polic
   }
 });
 
+test('Employee Self-Onboarding (/onboard/:token), 5-Receipt Agentic Studio, Pre-Submit Policy Check & Finance Disbursement', async () => {
+  const { server, db } = await createClaimITServer({ dbPath: ':memory:' });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  const req = async (path, { method = 'GET', actorId = 'acct-alex', body } = {}) => {
+    const res = await fetch(`${base}${path}`, {
+      method,
+      headers: { 'X-Actor-Id': actorId, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const ct = res.headers.get('content-type') || '';
+    const data = ct.includes('application/json') ? await res.json() : await res.text();
+    return { status: res.status, data };
+  };
+
+  try {
+    // 1. Admin invites new employee -> generates onboarding invite token + OTP + email
+    const inv = await req('/api/people/invite', {
+      method: 'POST', actorId: 'acct-marcus',
+      body: { name: 'Priya Nair', email: 'priya.nair@acme-enterprise.io', department: 'Platform Engineering', roles: ['employee'] }
+    });
+    assert.equal(inv.status, 200);
+    assert.ok(inv.data.invite.token.startsWith('onb-'));
+
+    // 2. Employee opens /onboard/:token portal & completes Address + Bank setup
+    const portalHtml = await req(`/onboard/${inv.data.invite.token}`);
+    assert.equal(portalHtml.status, 200);
+    assert.ok(portalHtml.data.includes('Priya Nair'));
+
+    const complete = await req(`/api/onboard/${inv.data.invite.token}/complete`, {
+      method: 'POST',
+      body: {
+        otpCode: inv.data.invite.otpCode,
+        legalName: 'Priya Nair',
+        address: { line1: '24 High Street', city: 'Chatham', postcode: 'ME4 6UP', country: 'United Kingdom' },
+        rail: 'uk_bacs',
+        bankName: 'Barclays Bank PLC',
+        sortCode: '20-45-12',
+        accountNumber: '48294999'
+      }
+    });
+    assert.equal(complete.status, 200);
+    assert.equal(complete.data.user.status, 'active');
+    assert.equal(complete.data.addresses.length, 1);
+
+    // 3. Finance Controller verifies newly onboarded employee's bank account
+    const ver = await req('/api/bank-profile/verify', { method: 'POST', actorId: 'acct-marcus', body: { accountId: inv.data.user.id } });
+    assert.equal(ver.status, 200);
+    assert.equal(ver.data.verifiedByFinance, true);
+
+    // 4. Newly onboarded employee launches 5-Receipt Agentic Studio (replaces Adobe Acrobat + manual calculator!)
+    const trip = await req('/api/claims/sample-trip', { method: 'POST', actorId: inv.data.user.id });
+    assert.equal(trip.status, 200);
+    assert.equal(trip.data.claim.receipts.length, 5);
+    assert.equal(trip.data.claim.draftData.lines.length, 5);
+    assert.equal(trip.data.claim.mergedPacket.totalPages, 7);
+
+    // Reorder receipts (0 -> 2) & re-merge
+    const reordered = await req(`/api/claims/${trip.data.claim.id}/reorder`, { method: 'POST', actorId: inv.data.user.id, body: { fromIndex: 0, toIndex: 2 } });
+    assert.equal(reordered.status, 200);
+    assert.equal(reordered.data.mergedPacket.totalPages, 7);
+
+    // Pre-Submission Policy Check catches £159.89 rail > £150 cap BEFORE submission!
+    const check1 = await req(`/api/claims/${trip.data.claim.id}/policy-check`, { method: 'POST', actorId: inv.data.user.id });
+    assert.equal(check1.status, 200);
+    assert.equal(check1.data.totalMinor, 51450);
+    assert.ok(check1.data.autoSummaryText.includes('GBP 514.50'));
+    assert.equal(check1.data.readyToSubmit, false);
+    assert.equal(check1.data.softWarnings.length, 1);
+
+    // Employee adds policy justification inline (preventing rejection!) -> Re-check passes!
+    const warnLineId = check1.data.softWarnings[0].lineId;
+    const fix = await req(`/api/claims/${trip.data.claim.id}/line`, {
+      method: 'PATCH', actorId: inv.data.user.id,
+      body: { lineId: warnLineId, exceptionReason: 'Peak London-Edinburgh intercity return rail ticket for client workshop.' }
+    });
+    assert.equal(fix.status, 200);
+
+    const check2 = await req(`/api/claims/${trip.data.claim.id}/policy-check`, { method: 'POST', actorId: inv.data.user.id });
+    assert.equal(check2.status, 200);
+    assert.equal(check2.data.readyToSubmit, true);
+
+    // 5. Submit -> Approver (Samira) approves & archives to Box -> Finance (Marcus) seals batch -> Marks Disbursed!
+    const sub = await req(`/api/claims/${trip.data.claim.id}/submit`, { method: 'POST', actorId: inv.data.user.id, body: {} });
+    assert.equal(sub.status, 200);
+
+    const app = await req(`/api/claims/${trip.data.claim.id}/decide`, { method: 'POST', actorId: 'acct-samira', body: { decision: 'approve', acknowledgeExceptions: true } });
+    assert.equal(app.status, 200);
+    assert.ok(app.data.claim.mergedPacket.boxFileId);
+
+    const batch = await req('/api/finance/batch', { method: 'POST', actorId: 'acct-marcus', body: { payoutCurrency: 'GBP' } });
+    assert.equal(batch.status, 200);
+    assert.equal(batch.data.batch.status, 'sealed');
+
+    const disb = await req(`/api/finance/batches/${batch.data.batch.batchId}/disburse`, { method: 'POST', actorId: 'acct-marcus' });
+    assert.equal(disb.status, 200);
+    assert.equal(disb.data.batch.status, 'disbursed');
+
+    const finalState = await req('/api/state', { actorId: 'acct-marcus' });
+    const paidClaim = finalState.data.claims.find(c => c.id === trip.data.claim.id);
+    assert.equal(paidClaim.status, 'paid');
+    assert.ok(finalState.data.emailOutbox.some(e => e.template === 'payout_disbursed'));
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});
+
 test('Real PDF file upload inspects true pdf-lib metadata, merges packet & enriches via Deepgram voice', async () => {
   const { server, db } = await createClaimITServer({ dbPath: ':memory:' });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { SpriteDatabase } from './db.mjs';
 import { ClaimITAgentOrchestrator } from './agent/orchestrator.mjs';
 import { renderGuestPortalHtml } from './guest-portal.mjs';
+import { renderEmployeeOnboardHtml } from './onboard-portal.mjs';
 import { pseudonymizeSubjectPii } from './domain/compliance.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -86,6 +87,16 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
+      const onboardPage = path.match(/^\/onboard\/([^/]+)$/);
+      if (method === 'GET' && onboardPage) {
+        const token = decodeURIComponent(onboardPage[1]);
+        const invite = (orchestrator.state.onboardingInvites ?? []).find(i => i.token === token);
+        const user = invite ? orchestrator.state.personas.find(p => p.id === invite.userId) : null;
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(renderEmployeeOnboardHtml(invite, user, orchestrator.state.entityName));
+        return;
+      }
+
       if (method === 'GET' && path === '/api/health') {
         sendJson(res, 200, {
           ok: true,
@@ -127,9 +138,24 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
-      // People, RBAC Onboarding & Delegations
+      // People, RBAC Onboarding, Self-Onboarding & Addresses
       if (method === 'POST' && path === '/api/people/invite') {
-        sendJson(res, 200, await orchestrator.inviteEmployee(actorId, await readJson(req)));
+        const body = await readJson(req);
+        sendJson(res, 200, await orchestrator.inviteEmployee(actorId, { ...body, baseUrl: origin }));
+        return;
+      }
+      const onboardComplete = path.match(/^\/api\/onboard\/([^/]+)\/complete$/);
+      if (method === 'POST' && onboardComplete) {
+        sendJson(res, 200, await orchestrator.completeEmployeeOnboarding(decodeURIComponent(onboardComplete[1]), await readJson(req)));
+        return;
+      }
+      if (method === 'POST' && path === '/api/addresses') {
+        sendJson(res, 200, orchestrator.saveAddress(actorId, await readJson(req)));
+        return;
+      }
+      const addrDelete = path.match(/^\/api\/addresses\/([^/]+)$/);
+      if (method === 'DELETE' && addrDelete) {
+        sendJson(res, 200, orchestrator.deleteAddress(actorId, decodeURIComponent(addrDelete[1])));
         return;
       }
       const roleMatch = path.match(/^\/api\/people\/([^/]+)\/roles$/);
@@ -220,13 +246,37 @@ export async function createClaimITServer({ dbPath } = {}) {
       }
 
       // Claims Operations
+      if (method === 'POST' && path === '/api/claims/sample-trip') {
+        sendJson(res, 200, await orchestrator.createSampleTripDraft(actorId));
+        return;
+      }
       if (method === 'POST' && path === '/api/claims/fraud-stress-test') {
         sendJson(res, 200, await orchestrator.createFraudStressTestClaim(actorId));
+        return;
+      }
+      const policyCheckMatch = path.match(/^\/api\/claims\/([^/]+)\/policy-check$/);
+      if (method === 'POST' && policyCheckMatch) {
+        sendJson(res, 200, await orchestrator.checkDraftPolicy(actorId, decodeURIComponent(policyCheckMatch[1])));
         return;
       }
       const lineMatch = path.match(/^\/api\/claims\/([^/]+)\/line$/);
       if (method === 'PATCH' && lineMatch) {
         sendJson(res, 200, await orchestrator.updateDraftLine(actorId, decodeURIComponent(lineMatch[1]), await readJson(req)));
+        return;
+      }
+      const addLineMatch = path.match(/^\/api\/claims\/([^/]+)\/lines$/);
+      if (method === 'POST' && addLineMatch) {
+        sendJson(res, 200, await orchestrator.addDraftLine(actorId, decodeURIComponent(addLineMatch[1]), await readJson(req)));
+        return;
+      }
+      const delLineMatch = path.match(/^\/api\/claims\/([^/]+)\/lines\/([^/]+)$/);
+      if (method === 'DELETE' && delLineMatch) {
+        sendJson(res, 200, await orchestrator.deleteDraftLine(actorId, decodeURIComponent(delLineMatch[1]), decodeURIComponent(delLineMatch[2])));
+        return;
+      }
+      const delRcptMatch = path.match(/^\/api\/claims\/([^/]+)\/receipts\/([^/]+)$/);
+      if (method === 'DELETE' && delRcptMatch) {
+        sendJson(res, 200, await orchestrator.removeDraftReceipt(actorId, decodeURIComponent(delRcptMatch[1]), decodeURIComponent(delRcptMatch[2])));
         return;
       }
       const mergeMatch = path.match(/^\/api\/claims\/([^/]+)\/merge$/);
@@ -268,6 +318,11 @@ export async function createClaimITServer({ dbPath } = {}) {
       // Finance Batches & Legal Governance
       if (method === 'POST' && path === '/api/finance/batch') {
         sendJson(res, 200, await orchestrator.createFinanceBatch(actorId, await readJson(req)));
+        return;
+      }
+      const disburseMatch = path.match(/^\/api\/finance\/batches\/([^/]+)\/disburse$/);
+      if (method === 'POST' && disburseMatch) {
+        sendJson(res, 200, await orchestrator.markBatchDisbursed(actorId, decodeURIComponent(disburseMatch[1])));
         return;
       }
       const exportMatch = path.match(/^\/api\/finance\/export\/([^/]+)\/(csv|bacs|sepa)$/);
