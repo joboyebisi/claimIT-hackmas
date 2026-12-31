@@ -28,32 +28,13 @@ import { computeDeterministicChecksum, generateBacsPaymentFile, generateErpCsv, 
 import { requirePermission, ROLES } from '../domain/rbac.mjs';
 
 function buildCleanWorkspaceState() {
-  const personas = [
-    { id: 'acct-alex', name: 'Alex Rivera', email: 'alex.rivera@acme-enterprise.io', title: 'Principal Engineer', department: 'Platform Engineering', costCentre: 'ENG-PLAT', status: 'active', roles: ['employee'] },
-    { id: 'acct-samira', name: 'Samira Patel', email: 'samira.patel@acme-enterprise.io', title: 'VP Engineering', department: 'Platform Engineering', costCentre: 'ENG-PLAT', status: 'active', roles: ['employee', 'approver'] },
-    { id: 'acct-maya', name: 'Maya Chen', email: 'maya.chen@acme-enterprise.io', title: 'Director of Operations', department: 'Operations', costCentre: 'OPS-UK', status: 'active', roles: ['employee', 'approver'] },
-    { id: 'acct-marcus', name: 'Marcus Sterling', email: 'marcus.sterling@acme-enterprise.io', title: 'Finance Controller', department: 'Finance & Treasury', costCentre: 'OPS-UK', status: 'active', roles: ['finance', 'admin'] },
-    { id: 'acct-elena', name: 'Elena Vance', email: 'elena.vance@acme-enterprise.io', title: 'General Counsel', department: 'Legal & Compliance', costCentre: 'OPS-UK', status: 'active', roles: ['legal', 'auditor', 'admin'] }
-  ];
-
-  const costCentres = [
-    { code: 'ENG-PLAT', name: 'Platform Engineering', primaryApproverId: 'acct-samira', backupApproverId: 'acct-maya', slaHours: 48 },
-    { code: 'OPS-UK', name: 'Operations & Delivery', primaryApproverId: 'acct-maya', backupApproverId: 'acct-samira', slaHours: 48 }
-  ];
-
-  const alexBank = saveClaimantBankProfile(null, {
-    accountId: 'acct-alex', legalName: 'Alex Rivera', email: 'alex.rivera@acme-enterprise.io',
-    department: 'Platform Engineering', rail: 'uk_bacs', bankName: 'Barclays UK',
-    accountHolderName: 'Alex Rivera', sortCode: '04-00-04', accountNumber: '48291044'
-  }, 'acct-alex');
-  alexBank.verifiedByFinance = true;
-
   return {
+    configured: false,
     spriteId: process.env.SPRITE_NAME || 'claimit-hackmas',
     demoMode: false,
-    entityId: 'ENT-UK-01',
-    entityName: 'Acme Enterprise Research Ltd',
-    fromEmail: 'claimIT Finance <expenses@onboarding.resend.dev>',
+    entityId: 'ENT-01',
+    entityName: '',
+    fromEmail: 'expenses@onboarding.resend.dev',
     baseCurrency: 'GBP',
     retentionCode: 'UK_HMRC',
     boxInboxPath: '/ClaimIT/Inbox',
@@ -63,34 +44,56 @@ function buildCleanWorkspaceState() {
     policy: structuredClone(DEFAULT_POLICY),
     purchaseOrders: structuredClone(DEFAULT_PURCHASE_ORDERS),
     budgets: structuredClone(DEFAULT_GRANTS_AND_BUDGETS),
-    costCentres,
-    personas,
+    costCentres: [],
+    personas: [],
     delegations: [],
-    payeeMappings: { 'acct-alex': 'EMP-10042', 'acct-samira': 'EMP-10018', 'acct-maya': 'EMP-10011', 'acct-northstar': 'VND-88410' },
-    addresses: {
-      'acct-alex': [{ id: 'addr-alex-1', line1: '42 Bishopsgate', city: 'London', postcode: 'EC2N 4AH', country: 'United Kingdom', isPrimary: true }]
-    },
+    payeeMappings: {},
+    addresses: {},
     onboardingInvites: [],
-    bankProfiles: { 'acct-alex': alexBank },
+    bankProfiles: {},
     claims: [],
     batches: [],
     legalHolds: [],
     emailOutbox: [],
     guestInvitations: [],
-    agentFeed: [{
-      id: 'msg-welcome', role: 'agent',
-      title: 'Workspace ready — zero prefilled records',
-      text: 'Click "File New Claim" to open the 4-step Agentic Claim Studio (drop & order receipts, auto-extract items, check policy with Deepgram before submitting), or load the End-to-End Demo Dataset when presenting.',
-      skillsUsed: ['receipt-intake', 'policy-advisor', 'voice-concierge'],
-      connectorsUsed: ['box', 'deepgram', 'pinecone', 'resend'],
-      at: new Date().toISOString()
-    }],
+    agentFeed: [],
     nextClaimSeq: 101
   };
 }
 
-function populateEndToEndDemoState(baseState) {
-  const s = structuredClone(baseState);
+function buildSandboxOrgBase() {
+  const s = buildCleanWorkspaceState();
+  s.configured = true;
+  s.entityId = 'ENT-UK-01';
+  s.entityName = 'Acme Enterprise Research Ltd';
+  s.fromEmail = 'claimIT Finance <expenses@onboarding.resend.dev>';
+  s.personas = [
+    { id: 'acct-alex', name: 'Alex Rivera', email: 'alex.rivera@acme-enterprise.io', title: 'Principal Engineer', department: 'Platform Engineering', costCentre: 'ENG-PLAT', status: 'active', roles: ['employee'] },
+    { id: 'acct-samira', name: 'Samira Patel', email: 'samira.patel@acme-enterprise.io', title: 'VP Engineering', department: 'Platform Engineering', costCentre: 'ENG-PLAT', status: 'active', roles: ['employee', 'approver'] },
+    { id: 'acct-maya', name: 'Maya Chen', email: 'maya.chen@acme-enterprise.io', title: 'Director of Operations', department: 'Operations', costCentre: 'OPS-UK', status: 'active', roles: ['employee', 'approver'] },
+    { id: 'acct-marcus', name: 'Marcus Sterling', email: 'marcus.sterling@acme-enterprise.io', title: 'Finance Controller', department: 'Finance & Treasury', costCentre: 'OPS-UK', status: 'active', roles: ['finance', 'admin'] },
+    { id: 'acct-elena', name: 'Elena Vance', email: 'elena.vance@acme-enterprise.io', title: 'General Counsel', department: 'Legal & Compliance', costCentre: 'OPS-UK', status: 'active', roles: ['legal', 'auditor', 'admin'] }
+  ];
+  s.costCentres = [
+    { code: 'ENG-PLAT', name: 'Platform Engineering', primaryApproverId: 'acct-samira', backupApproverId: 'acct-maya', slaHours: 48 },
+    { code: 'OPS-UK', name: 'Operations & Delivery', primaryApproverId: 'acct-maya', backupApproverId: 'acct-samira', slaHours: 48 }
+  ];
+  s.payeeMappings = { 'acct-alex': 'EMP-10042', 'acct-samira': 'EMP-10018', 'acct-maya': 'EMP-10011', 'acct-northstar': 'VND-88410' };
+  s.addresses = {
+    'acct-alex': [{ id: 'addr-alex-1', line1: '42 Bishopsgate', city: 'London', postcode: 'EC2N 4AH', country: 'United Kingdom', isPrimary: true }]
+  };
+  const alexBank = saveClaimantBankProfile(null, {
+    accountId: 'acct-alex', legalName: 'Alex Rivera', email: 'alex.rivera@acme-enterprise.io',
+    department: 'Platform Engineering', rail: 'uk_bacs', bankName: 'Barclays UK',
+    accountHolderName: 'Alex Rivera', sortCode: '04-00-04', accountNumber: '48291044'
+  }, 'acct-alex');
+  alexBank.verifiedByFinance = true;
+  s.bankProfiles = { 'acct-alex': alexBank };
+  return s;
+}
+
+function populateEndToEndDemoState() {
+  const s = buildSandboxOrgBase();
   s.demoMode = true;
 
   const vendorBank = saveClaimantBankProfile(null, {
@@ -187,9 +190,10 @@ export class ClaimITAgentOrchestrator {
     const saved = db.loadWorkspaceState();
     this.state = saved || buildCleanWorkspaceState();
     if (!this.state.emailOutbox) this.state.emailOutbox = [];
-    if (!this.state.addresses) this.state.addresses = { 'acct-alex': [{ id: 'addr-alex-1', line1: '42 Bishopsgate', city: 'London', postcode: 'EC2N 4AH', country: 'United Kingdom', isPrimary: true }] };
+    if (!this.state.addresses) this.state.addresses = {};
     if (!this.state.onboardingInvites) this.state.onboardingInvites = [];
-    if (!this.state.fromEmail) this.state.fromEmail = 'claimIT Finance <expenses@onboarding.resend.dev>';
+    if (this.state.configured === undefined) this.state.configured = (this.state.personas?.length || 0) > 0;
+    if (!this.state.fromEmail) this.state.fromEmail = 'expenses@onboarding.resend.dev';
     if (!saved) this.persist();
   }
 
@@ -204,22 +208,70 @@ export class ClaimITAgentOrchestrator {
     this.db.saveWorkspaceState(this.state);
   }
 
-  // ---- Demo Mode Loader & Clean Reset ----
+  // ---- Enterprise Organization Bootstrap (First-Run Production Setup — Zero Dummy Data!) ----
+  async bootstrapOrganization(payload = {}) {
+    const entityName = String(payload.entityName || '').trim();
+    const adminName = String(payload.adminName || '').trim();
+    const adminEmail = String(payload.adminEmail || '').trim();
+    if (!entityName) throw new Error('Organization legal name is required.');
+    if (!adminName || !adminEmail.includes('@')) throw new Error('Enterprise Admin full name and valid work email are required.');
+
+    const baseCurrency = ['GBP', 'EUR', 'USD'].includes(payload.baseCurrency) ? payload.baseCurrency : 'GBP';
+    const retentionCode = RETENTION_PRESETS[payload.retentionCode] ? payload.retentionCode : 'UK_HMRC';
+    const department = String(payload.department || 'Finance & Operations').trim();
+    const ccCode = String(payload.costCentreCode || 'HQ-OPS').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const ccName = String(payload.costCentreName || department).trim();
+    const adminId = `acct-${adminName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 14)}-${randomUUID().slice(0, 4)}`;
+
+    const fresh = buildCleanWorkspaceState();
+    fresh.configured = true;
+    fresh.entityId = `ENT-${entityName.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() || '01'}`;
+    fresh.entityName = entityName;
+    fresh.baseCurrency = baseCurrency;
+    fresh.retentionCode = retentionCode;
+    fresh.fromEmail = String(payload.fromEmail || `Finance <expenses@onboarding.resend.dev>`).trim();
+    fresh.boxInboxPath = String(payload.boxInboxPath || '/ClaimIT/Inbox').trim();
+    fresh.boxArchivePath = String(payload.boxArchivePath || '/ClaimIT/Approved').trim();
+
+    const adminUser = {
+      id: adminId,
+      name: adminName,
+      email: adminEmail,
+      title: String(payload.adminTitle || 'Organization Admin').trim(),
+      department,
+      costCentre: ccCode,
+      status: 'active',
+      roles: ['admin', 'finance', 'approver', 'employee']
+    };
+    fresh.personas = [adminUser];
+    fresh.payeeMappings[adminId] = 'EMP-00001';
+    fresh.costCentres = [{ code: ccCode, name: ccName, primaryApproverId: adminId, backupApproverId: '', slaHours: 48 }];
+
+    this.receiptBlobs.clear();
+    this.box.ingestedFileIds.clear();
+    this.state = fresh;
+    await this.workos.emitAuditEvent({ action: 'organization_bootstrapped', actorId: adminId, actorName: adminName, targetId: fresh.entityId, metadata: { entityName, baseCurrency, retentionCode } });
+    this.persist();
+    this.broadcast('state_updated', { reason: 'org_bootstrapped' });
+    return { ok: true, admin: adminUser, entityId: fresh.entityId, entityName };
+  }
+
+  // ---- Optional Sandbox Evaluation Dataset Loader & Clean Factory Reset ----
   async loadDemoDataset(actorId) {
-    this.state = populateEndToEndDemoState(buildCleanWorkspaceState());
+    this.state = populateEndToEndDemoState();
     for (const c of this.state.claims) {
       await this.pinecone.upsertClaimMemory(c);
     }
     this.pushAgentMessage({
       role: 'agent',
-      title: 'End-to-End Demo Dataset loaded',
-      text: 'Loaded CLM-101 (Pending Approval, 60/40 grant split), INV-204 (Approved 3-Way PO Supplier Invoice), and an External Guest Invite (OTP 482916). Reset anytime back to a clean workspace.',
+      title: 'Sandbox Evaluation Dataset loaded',
+      text: 'Loaded sample organization (5 RBAC roles), CLM-101 (Pending Approval), INV-204 (Approved 3-Way PO Invoice), and an External Guest Invite (OTP 482916). Reset anytime to start fresh.',
       skillsUsed: ['receipt-intake', 'box-vault'],
       connectorsUsed: ['pinecone']
     });
     this.persist();
     this.broadcast('state_updated', { reason: 'demo_loaded' });
-    return { ok: true, demoMode: true, claimsCount: this.state.claims.length };
+    return { ok: true, demoMode: true, claimsCount: this.state.claims.length, defaultActorId: 'acct-alex' };
   }
 
   async resetCleanWorkspace(actorId) {
@@ -228,7 +280,7 @@ export class ClaimITAgentOrchestrator {
     this.state = buildCleanWorkspaceState();
     this.persist();
     this.broadcast('state_updated', { reason: 'workspace_reset' });
-    return { ok: true, demoMode: false, claimsCount: 0 };
+    return { ok: true, configured: false, demoMode: false, claimsCount: 0 };
   }
 
   pushAgentMessage(msg) {
@@ -248,7 +300,9 @@ export class ClaimITAgentOrchestrator {
   }
 
   getActor(actorId) {
-    return (this.state.personas ?? []).find(p => p.id === actorId) || this.state.personas[0];
+    return (this.state.personas ?? []).find(p => p.id === actorId)
+      || (this.state.personas ?? [])[0]
+      || { id: 'setup-pending', name: 'Workspace Setup', email: '', title: 'Unconfigured', department: '', costCentre: '', status: 'pending', roles: ['admin'] };
   }
 
   nextId(prefix = 'CLM') {
@@ -308,6 +362,7 @@ export class ClaimITAgentOrchestrator {
     }
 
     return {
+      configured: Boolean(this.state.configured),
       spriteId: this.state.spriteId,
       demoMode: Boolean(this.state.demoMode),
       runningOnSprite: this.gateway.runningOnSprite,
@@ -577,9 +632,16 @@ export class ClaimITAgentOrchestrator {
     if (!name?.trim() || !email?.includes('@')) throw new Error('Full name and valid corporate email are required.');
     const safeRoles = Array.isArray(roles) && roles.length ? roles.filter(r => Boolean(ROLES[r])) : ['employee'];
     const id = `acct-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 14)}-${randomUUID().slice(0, 4)}`;
-    const user = { id, name: name.trim(), email: email.trim(), title: title.trim(), department: department.trim(), costCentre, status: 'invited', roles: safeRoles };
+    const cc = costCentre || this.state.costCentres[0]?.code || 'HQ-OPS';
+    const user = { id, name: name.trim(), email: email.trim(), title: title.trim(), department: department.trim(), costCentre: cc, status: 'invited', roles: safeRoles };
     this.state.personas.push(user);
     this.state.payeeMappings[id] = `EMP-${Math.floor(10000 + Math.random() * 89999)}`;
+    // Automatically assign as Backup Approver on cost centres that still lack a second approver
+    if (safeRoles.includes('approver') || safeRoles.includes('admin')) {
+      for (const centre of this.state.costCentres) {
+        if (!centre.backupApproverId && centre.primaryApproverId !== id) centre.backupApproverId = id;
+      }
+    }
 
     const token = `onb-${randomUUID().slice(0, 10)}`;
     const otpCode = String(Math.floor(100000 + Math.random() * 900000));
@@ -676,6 +738,20 @@ export class ClaimITAgentOrchestrator {
     this.persist();
     this.broadcast('state_updated', { reason: 'address_deleted' });
     return { ok: true, addresses: list };
+  }
+
+  async inviteEmployeesBulk(actorId, { members = [], baseUrl = '' } = {}) {
+    const actor = this.getActor(actorId);
+    requirePermission(actor, 'rbac:manage', null, { delegations: this.state.delegations });
+    if (!Array.isArray(members) || members.length === 0) throw new Error('Provide at least one team member to invite.');
+    const results = [];
+    for (const m of members.slice(0, 50)) {
+      if (!m.name?.trim() || !m.email?.includes('@')) continue;
+      const r = await this.inviteEmployee(actorId, { ...m, baseUrl });
+      results.push({ user: r.user, invite: r.invite, portalLink: r.portalLink });
+    }
+    if (results.length === 0) throw new Error('No valid rows found. Use format: Name, Email, Department, Role');
+    return { ok: true, invitedCount: results.length, results };
   }
 
   async updateUserRoles(actorId, targetUserId, roles) {

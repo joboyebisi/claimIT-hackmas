@@ -42,8 +42,11 @@ const STATIC_ASSETS = new Map([
   ['/index.html', ['public/index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['public/style.css', 'text/css; charset=utf-8']],
   ['/app.mjs', ['public/app.mjs', 'text/javascript; charset=utf-8']],
+  ['/pdf-viewer.mjs', ['public/pdf-viewer.mjs', 'text/javascript; charset=utf-8']],
   ['/logo.svg', ['docs/claimit-sprite-logo.svg', 'image/svg+xml']],
-  ['/vendor/pdf-lib.esm.min.js', ['node_modules/pdf-lib/dist/pdf-lib.esm.min.js', 'text/javascript; charset=utf-8']]
+  ['/vendor/pdf-lib.esm.min.js', ['node_modules/pdf-lib/dist/pdf-lib.esm.min.js', 'text/javascript; charset=utf-8']],
+  ['/vendor/pdfjs/pdf.min.mjs', ['node_modules/pdfjs-dist/build/pdf.min.mjs', 'text/javascript; charset=utf-8']],
+  ['/vendor/pdfjs/pdf.worker.min.mjs', ['node_modules/pdfjs-dist/build/pdf.worker.min.mjs', 'text/javascript; charset=utf-8']]
 ]);
 
 export async function createClaimITServer({ dbPath } = {}) {
@@ -128,7 +131,11 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
-      // Enterprise Setup & Cost Centres
+      // Enterprise Organization Bootstrap & Setup
+      if (method === 'POST' && path === '/api/org/bootstrap') {
+        sendJson(res, 200, await orchestrator.bootstrapOrganization(await readJson(req)));
+        return;
+      }
       if (method === 'POST' && path === '/api/setup') {
         sendJson(res, 200, await orchestrator.updateEnterpriseSetup(actorId, await readJson(req)));
         return;
@@ -138,10 +145,15 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
-      // People, RBAC Onboarding, Self-Onboarding & Addresses
+      // People, RBAC Onboarding, Bulk Invite, Self-Onboarding & Addresses
       if (method === 'POST' && path === '/api/people/invite') {
         const body = await readJson(req);
         sendJson(res, 200, await orchestrator.inviteEmployee(actorId, { ...body, baseUrl: origin }));
+        return;
+      }
+      if (method === 'POST' && path === '/api/people/invite-bulk') {
+        const body = await readJson(req);
+        sendJson(res, 200, await orchestrator.inviteEmployeesBulk(actorId, { ...body, baseUrl: origin }));
         return;
       }
       const onboardComplete = path.match(/^\/api\/onboard\/([^/]+)\/complete$/);
