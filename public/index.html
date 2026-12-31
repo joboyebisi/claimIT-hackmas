@@ -3,49 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>claimIT — Enterprise Expense &amp; Invoice Operations</title>
+  <title>claimIT — Modern Enterprise Expense &amp; Invoice Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Institutional Left Navigation Rail -->
+    <!-- Modern Enterprise Left Rail -->
     <aside class="rail">
       <div class="rail-brand">
-        <a href="#expenses" class="brand-link" data-tab="expenses">
-          <span class="brand-icon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="m9 12 2 2 4-4"/></svg>
-          </span>
-          <div>
-            <div class="brand-name">claimIT</div>
+        <a href="#overview" class="brand-link" data-tab="overview">
+          <img src="/logo.svg" alt="claimIT" class="brand-logo" width="32" height="32">
+          <div style="min-width:0">
+            <div class="brand-name">claim<span>IT</span></div>
             <div class="brand-entity" id="rail-entity">Acme Enterprise</div>
           </div>
         </a>
       </div>
 
-      <nav class="rail-nav" aria-label="Enterprise workspace navigation">
+      <!-- Primary Sidebar Action CTA (Ramp / Linear style) -->
+      <div class="rail-cta-wrap">
+        <button type="button" id="btn-open-new-claim" class="btn btn-primary btn-block">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>File New Claim</span>
+        </button>
+      </div>
+
+      <nav class="rail-nav" aria-label="Primary workspace navigation">
         <div class="rail-group">
           <div class="rail-label">Operations</div>
-          <a href="#expenses" data-tab="expenses" class="rail-item active">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            <span>Expenses &amp; Intake</span>
-            <span class="rail-badge" id="cnt-expenses">0</span>
+          <a href="#overview" data-tab="overview" class="rail-item active">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span>Overview</span>
+          </a>
+          <a href="#claims" data-tab="claims" class="rail-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>All Claims</span>
+            <span class="rail-badge" id="cnt-claims">0</span>
           </a>
           <a href="#approvals" data-tab="approvals" class="rail-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
             <span>Approvals</span>
             <span class="rail-badge" id="cnt-approvals">0</span>
           </a>
           <a href="#payouts" data-tab="payouts" class="rail-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
             <span>Payouts &amp; Batches</span>
             <span class="rail-badge" id="cnt-payouts">0</span>
           </a>
           <a href="#guests" data-tab="guests" class="rail-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
             <span>External Guests</span>
             <span class="rail-badge" id="cnt-guests">0</span>
           </a>
@@ -54,16 +64,16 @@
         <div class="rail-group">
           <div class="rail-label">Governance</div>
           <a href="#people" data-tab="people" class="rail-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             <span>People &amp; RBAC</span>
           </a>
           <a href="#compliance" data-tab="compliance" class="rail-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             <span>Compliance &amp; Audit</span>
             <span class="rail-badge" id="cnt-holds">0</span>
           </a>
           <a href="#notifications" data-tab="notifications" class="rail-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
             <span>Email Outbox</span>
             <span class="rail-badge" id="cnt-emails">0</span>
           </a>
@@ -72,11 +82,11 @@
         <div class="rail-group">
           <div class="rail-label">Platform</div>
           <a href="#setup" data-tab="setup" class="rail-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             <span>Enterprise Setup</span>
           </a>
           <a href="#connectors" data-tab="connectors" class="rail-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span>Integrations &amp; Sprite</span>
           </a>
         </div>
@@ -85,7 +95,7 @@
       <div class="rail-footer">
         <div class="sprite-status">
           <span class="status-led"></span>
-          <div>
+          <div style="min-width:0">
             <div class="sprite-title" id="sprite-status-title">Fly.io Sprite</div>
             <div class="sprite-sub">0 API keys on compute</div>
           </div>
@@ -93,26 +103,33 @@
       </div>
     </aside>
 
-    <!-- Main Workspace Column -->
+    <!-- Main Column -->
     <div class="workspace-col">
       <header class="topbar">
         <div class="topbar-left">
           <span class="crumb-org" id="topbar-org">ENT-UK-01</span>
           <span class="crumb-sep">/</span>
-          <span class="crumb-page" id="topbar-page">Expenses &amp; Intake</span>
+          <span class="crumb-page" id="topbar-page">Overview</span>
         </div>
 
         <div class="topbar-right">
+          <button type="button" id="btn-demo-toggle" class="btn btn-soft-accent btn-sm" title="Populate or reset end-to-end demo data">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span id="demo-toggle-label">Load Demo Data</span>
+          </button>
+
           <label class="persona-select-wrap" title="Switch signed-in corporate persona (RBAC)">
             <span class="persona-initials" id="persona-avatar">AR</span>
             <select id="persona-select" aria-label="Switch corporate persona"></select>
           </label>
-          <button type="button" id="agent-toggle" class="btn btn-secondary btn-sm">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-            <span>Agent &amp; Voice</span>
+
+          <button type="button" id="agent-toggle" class="btn btn-violet btn-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+            <span>Voice &amp; Agent</span>
           </button>
+
           <button type="button" id="trace-toggle" class="btn btn-secondary btn-sm">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
             <span>Gateway</span>
             <span class="count-chip" id="trace-count">0</span>
           </button>
@@ -126,12 +143,157 @@
     </div>
   </div>
 
+  <!-- Guided "+ File New Claim" Modal -->
+  <div id="new-claim-modal" class="modal" hidden>
+    <div class="modal-card modal-composer">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="icon-tile indigo">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          </span>
+          <div>
+            <h3>File New Claim</h3>
+            <p class="muted">Upload real PDF/photo receipts, enter details, or speak with Deepgram.</p>
+          </div>
+        </div>
+        <button type="button" id="new-claim-close" class="icon-btn" aria-label="Close">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <form id="new-claim-form" class="composer-body">
+        <div class="seg-control">
+          <button type="button" class="seg-opt active" data-claim-type="expense">Employee Expense</button>
+          <button type="button" class="seg-opt" data-claim-type="invoice">Supplier Invoice (3-Way PO)</button>
+        </div>
+        <input type="hidden" name="claimType" id="composer-claim-type" value="expense">
+
+        <!-- Real Receipt Drag & Drop inside Composer -->
+        <label class="dropzone" id="composer-dropzone" style="margin-top:14px">
+          <input type="file" id="composer-file-input" accept=".pdf,image/png,image/jpeg,.txt" multiple>
+          <div class="dropzone-left">
+            <span class="icon-tile emerald">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </span>
+            <div>
+              <div style="font-weight:600;font-size:13.5px" id="composer-file-label">Drop receipt PDFs or photos here, or click to attach</div>
+              <div class="muted">Real PDF metadata is checked automatically by the 6-signal Forensic Shield.</div>
+            </div>
+          </div>
+          <span class="btn btn-secondary btn-sm">Choose Files</span>
+        </label>
+
+        <div class="form-grid" style="margin-top:16px">
+          <div class="field" style="grid-column:1/-1">
+            <label>Business Purpose</label>
+            <input name="purpose" id="composer-purpose" placeholder="e.g., Edinburgh Client Architecture Workshop" required>
+          </div>
+          <div class="field">
+            <label>Merchant / Supplier Name</label>
+            <input name="merchant" id="composer-merchant" placeholder="e.g., Dishoom Edinburgh" required>
+          </div>
+          <div class="field">
+            <label>Category</label>
+            <select name="category" id="composer-category">
+              <option value="meals">Meals &amp; Client Dining (Cap GBP 100)</option>
+              <option value="lodging">Hotel &amp; Lodging (Cap GBP 350)</option>
+              <option value="transport">Ground Transport &amp; Rail (Cap GBP 150)</option>
+              <option value="flights">Airfare (Cap GBP 1,200)</option>
+              <option value="supplies">Office &amp; Event Supplies (Cap GBP 200)</option>
+              <option value="consulting">Consulting &amp; Advisory (AP)</option>
+              <option value="software">Software &amp; Cloud Services (AP)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Amount</label>
+            <input name="amountDecimal" id="composer-amount" class="mono" placeholder="68.50" required>
+          </div>
+          <div class="field">
+            <label>Currency</label>
+            <select name="currency" id="composer-currency">
+              <option value="GBP">GBP (£)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="USD">USD ($)</option>
+              <option value="JPY">JPY (¥)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Expense Date</label>
+            <input name="date" type="date" id="composer-date" required>
+          </div>
+          <div class="field">
+            <label>Cost Centre (Auto-Routes Independent Approver)</label>
+            <select name="costCentre" id="composer-cc"></select>
+          </div>
+
+          <!-- Progressive Disclosure: Supplier Invoice AP Fields -->
+          <div class="field invoice-only hidden">
+            <label>Supplier Invoice Number</label>
+            <input name="invoiceNumber" class="mono" placeholder="INV-2026-901">
+          </div>
+          <div class="field invoice-only hidden">
+            <label>Vendor Tax / VAT ID</label>
+            <input name="vendorTaxId" class="mono" placeholder="GB-948271603">
+          </div>
+          <div class="field invoice-only hidden">
+            <label>Purchase Order Number (2-Way / 3-Way Match)</label>
+            <input name="poNumber" class="mono" placeholder="PO-4410">
+          </div>
+          <div class="field invoice-only hidden">
+            <label>Payment Due Date</label>
+            <input name="dueDate" type="date" id="composer-due-date">
+          </div>
+
+          <div class="field" style="grid-column:1/-1">
+            <label>Policy Justification / Attendee Note (optional — required if over category cap)</label>
+            <input name="exceptionReason" placeholder="e.g., 3 external attendees from UKRI research partner">
+          </div>
+        </div>
+
+        <!-- Inline Deepgram Voice Policy Explainer Bar inside Composer! -->
+        <div class="policy-voice-bar">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="icon-tile violet">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </span>
+            <div>
+              <strong style="font-size:12.5px">Unsure about this category's policy limit?</strong>
+              <div class="muted" style="font-size:12px">Deepgram Aura-2 + Pinecone will explain the exact Box policy rule aloud.</div>
+            </div>
+          </div>
+          <button type="button" id="btn-composer-explain-policy" class="btn btn-violet btn-sm">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span>Explain Policy Aloud</span>
+          </button>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="composer-split-toggle">
+          <span>Apply 60% UKRI Research Grant (`GRT-UKRI-402`) / 40% Platform Engineering (`ENG-PLAT`) split funding</span>
+        </label>
+
+        <div class="composer-foot">
+          <button type="button" class="btn btn-secondary" id="btn-composer-draft">Save Draft</button>
+          <button type="submit" class="btn btn-primary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            <span>File &amp; Submit Claim</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Right Slide-Over: Enterprise Agent & Deepgram Voice Copilot -->
   <aside id="agent-drawer" class="drawer" hidden>
     <div class="drawer-head">
-      <div>
-        <h3>Agent &amp; Voice Copilot</h3>
-        <p class="muted">Dictate expenses, add context to drafts, or query Box policy via Pinecone.</p>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="icon-tile violet">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+        </span>
+        <div>
+          <h3>Voice &amp; Policy Copilot</h3>
+          <p class="muted">Deepgram Nova-3 / Aura-2 + Pinecone Policy RAG</p>
+        </div>
       </div>
       <button type="button" id="agent-close" class="icon-btn" aria-label="Close">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -141,9 +303,15 @@
     <div class="drawer-actions">
       <button type="button" id="btn-drawer-mic" class="btn btn-primary btn-sm" style="flex:1">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
-        <span>Speak (Deepgram Nova-3)</span>
+        <span>Speak Expense or Policy Q</span>
       </button>
       <button type="button" id="btn-drawer-voice-demo" class="btn btn-secondary btn-sm">Sample</button>
+    </div>
+
+    <div class="policy-chips">
+      <button type="button" class="chip-btn" data-explain-q="Explain hotel lodging and minibar rules">Explain Hotel Rules</button>
+      <button type="button" class="chip-btn" data-explain-q="Explain client dinner limit and UK Bribery Act">Explain Dinner Rules</button>
+      <button type="button" class="chip-btn" data-explain-q="Explain supplier invoice 3-way PO matching">Explain 3-Way PO</button>
     </div>
 
     <div id="agent-feed" class="drawer-feed"></div>
@@ -157,16 +325,21 @@
   <!-- Right Slide-Over: Zero-Secret Gateway Trace Inspector -->
   <aside id="trace-drawer" class="drawer" hidden>
     <div class="drawer-head">
-      <div>
-        <h3>Zero-Secret Gateway</h3>
-        <p class="muted">Live Fly.io Sprites Connector calls (Authorization stripped on Sprite).</p>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="icon-tile emerald">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </span>
+        <div>
+          <h3>Zero-Secret Gateway</h3>
+          <p class="muted">Fly.io Sprites Connector traffic log</p>
+        </div>
       </div>
       <button type="button" id="trace-close" class="icon-btn" aria-label="Close">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
     <div class="notice-strip ok" style="margin-top:12px">
-      <strong>Credential isolation active</strong> — 0 provider tokens stored on Sprite disk or environment.
+      <strong>Credential isolation active</strong> — 0 API keys stored on Sprite compute.
     </div>
     <div id="trace-list" class="drawer-feed"></div>
   </aside>

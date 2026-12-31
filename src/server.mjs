@@ -165,6 +165,26 @@ export async function createClaimITServer({ dbPath } = {}) {
         return;
       }
 
+      // Demo Dataset Loader & Clean Workspace Reset
+      if (method === 'POST' && path === '/api/demo/load') {
+        sendJson(res, 200, await orchestrator.loadDemoDataset(actorId));
+        return;
+      }
+      if (method === 'POST' && path === '/api/demo/reset') {
+        sendJson(res, 200, await orchestrator.resetCleanWorkspace(actorId));
+        return;
+      }
+
+      // File New Claim (Manual / Hybrid Composer) & Deepgram Spoken Policy Explainer
+      if (method === 'POST' && path === '/api/claims') {
+        sendJson(res, 200, await orchestrator.createNewClaim(actorId, await readJson(req)));
+        return;
+      }
+      if (method === 'POST' && path === '/api/policy/explain-audio') {
+        sendJson(res, 200, await orchestrator.explainPolicyAloud(actorId, await readJson(req)));
+        return;
+      }
+
       // Real Receipt File Upload & Agentic Intake
       if (method === 'POST' && path === '/api/claims/upload') {
         sendJson(res, 200, await orchestrator.uploadReceipts(actorId, await readJson(req)));

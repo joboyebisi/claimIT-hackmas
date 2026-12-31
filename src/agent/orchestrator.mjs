@@ -1,6 +1,7 @@
 // claimIT Enterprise Sprite — Autonomous Multi-Connector Orchestrator
-// End-to-End Enterprise Lifecycle: Setup -> RBAC User Onboarding -> Email Notifications (Resend) ->
-// Real Receipt Uploads & Box Vault -> Deepgram Voice -> Pinecone Fraud/RAG -> Payouts & Compliance.
+// Starts CLEAN (zero fake prefilled claims/emails/guests) with 1-click Demo Dataset loader/reset.
+// Full lifecycle: Enterprise Setup -> People/RBAC -> + File New Claim (Upload / Manual / Box / Voice) ->
+// Deepgram Spoken Policy Explainer & Approval Briefs -> Box Auto-Filing -> Payouts & Compliance.
 
 import * as pdfLib from 'pdf-lib';
 import { randomUUID } from 'node:crypto';
@@ -26,7 +27,7 @@ import { buildRegulatorAuditPack, placeLegalHold, pseudonymizeSubjectPii, releas
 import { computeDeterministicChecksum, generateBacsPaymentFile, generateErpCsv, generateSepaPain001Xml } from '../domain/export.mjs';
 import { requirePermission, ROLES } from '../domain/rbac.mjs';
 
-function buildInitialSeedState() {
+function buildCleanWorkspaceState() {
   const personas = [
     { id: 'acct-alex', name: 'Alex Rivera', email: 'alex.rivera@acme-enterprise.io', title: 'Principal Engineer', department: 'Platform Engineering', costCentre: 'ENG-PLAT', status: 'active', roles: ['employee'] },
     { id: 'acct-samira', name: 'Samira Patel', email: 'samira.patel@acme-enterprise.io', title: 'VP Engineering', department: 'Platform Engineering', costCentre: 'ENG-PLAT', status: 'active', roles: ['employee', 'approver'] },
@@ -47,13 +48,56 @@ function buildInitialSeedState() {
   }, 'acct-alex');
   alexBank.verifiedByFinance = true;
 
+  return {
+    spriteId: process.env.SPRITE_NAME || 'claimit-hackmas',
+    demoMode: false,
+    entityId: 'ENT-UK-01',
+    entityName: 'Acme Enterprise Research Ltd',
+    fromEmail: 'claimIT Finance <expenses@onboarding.resend.dev>',
+    baseCurrency: 'GBP',
+    retentionCode: 'UK_HMRC',
+    boxInboxPath: '/ClaimIT/Inbox',
+    boxPolicyPath: '/ClaimIT/Policies/Global-Travel-and-Expense-Policy.md',
+    boxArchivePath: '/ClaimIT/Approved',
+    supportedErpPayouts: ['GBP', 'EUR', 'USD'],
+    policy: structuredClone(DEFAULT_POLICY),
+    purchaseOrders: structuredClone(DEFAULT_PURCHASE_ORDERS),
+    budgets: structuredClone(DEFAULT_GRANTS_AND_BUDGETS),
+    costCentres,
+    personas,
+    delegations: [],
+    payeeMappings: { 'acct-alex': 'EMP-10042', 'acct-samira': 'EMP-10018', 'acct-maya': 'EMP-10011', 'acct-northstar': 'VND-88410' },
+    bankProfiles: { 'acct-alex': alexBank },
+    claims: [],
+    batches: [],
+    legalHolds: [],
+    emailOutbox: [],
+    guestInvitations: [],
+    agentFeed: [{
+      id: 'msg-welcome', role: 'agent',
+      title: 'Workspace ready — zero prefilled records',
+      text: 'Click "File New Claim" to upload real receipts or enter expenses, ask me to explain any expense policy aloud via Deepgram, pull receipts from Box, or load the End-to-End Demo Dataset when presenting.',
+      skillsUsed: ['receipt-intake', 'policy-advisor', 'voice-concierge'],
+      connectorsUsed: ['box', 'deepgram', 'pinecone', 'resend'],
+      at: new Date().toISOString()
+    }],
+    nextClaimSeq: 101
+  };
+}
+
+function populateEndToEndDemoState(baseState) {
+  const s = structuredClone(baseState);
+  s.demoMode = true;
+
   const vendorBank = saveClaimantBankProfile(null, {
     accountId: 'acct-northstar', legalName: 'Northstar Cloud Advisory Ltd', email: 'billing@northstar.co.uk',
     department: 'Supplier AP', rail: 'uk_bacs', bankName: 'HSBC Commercial UK',
     accountHolderName: 'Northstar Cloud Advisory Ltd', sortCode: '40-05-30', accountNumber: '77412098'
   }, 'acct-marcus');
   vendorBank.verifiedByFinance = true;
+  s.bankProfiles['acct-northstar'] = vendorBank;
 
+  // 1. Pending Edinburgh trip claim (ready for Approver + Spoken Brief + Box Archive)
   let pendingClaim = createDraft('CLM-101', 'acct-alex', {
     claimType: 'expense', costCentre: 'ENG-PLAT',
     purpose: 'Edinburgh Client Workshop & UKRI Partner Review', reimbursementCurrency: 'GBP',
@@ -82,6 +126,7 @@ function buildInitialSeedState() {
   const polEval101 = evaluatePolicy({ purpose: pendingClaim.draftData.purpose, lines: seedLines }, DEFAULT_POLICY, { referenceDate: '2026-12-31', claimId: 'CLM-101', claimantId: 'acct-alex' });
   pendingClaim = submit(pendingClaim, { id: 'acct-alex', roles: ['employee'] }, 0, { purpose: pendingClaim.draftData.purpose, attestationVersion: 'ATT-2026.1', attested: true, reimbursementCurrency: 'GBP', lines: seedLines }, { approverId: 'acct-samira', costCentre: 'ENG-PLAT' }, new Map(), { policyEvaluation: polEval101 });
 
+  // 2. Approved Supplier Invoice (3-way PO matched, ready for Finance Payout Batch)
   let invClaim = createDraft('INV-204', 'acct-northstar', {
     claimType: 'invoice', costCentre: 'ENG-PLAT', purpose: 'December Architecture Advisory — PO-4410', reimbursementCurrency: 'GBP',
     invoiceMetadata: { vendorName: 'Northstar Cloud Advisory Ltd', vendorTaxId: 'GB-948271603', invoiceNumber: 'INV-2026-884', poNumber: 'PO-4410', dueDate: '2027-01-25', netMinor: 350000, taxMinor: 70000, grossMinor: 420000, supportingDocAttached: true },
@@ -100,57 +145,22 @@ function buildInitialSeedState() {
   invClaim = submit(invClaim, { id: 'acct-northstar', roles: ['employee'] }, 0, { claimType: 'invoice', purpose: invClaim.draftData.purpose, attestationVersion: 'ATT-2026.1', attested: true, reimbursementCurrency: 'GBP', invoiceMetadata: invClaim.draftData.invoiceMetadata, lines: invLines }, { approverId: 'acct-samira', costCentre: 'ENG-PLAT' }, new Map(), { policyEvaluation: polEval204 });
   invClaim = decide(invClaim, { id: 'acct-samira', roles: ['approver'] }, invClaim.version, 'approve', '3-way PO-4410 verified.');
 
-  return {
-    spriteId: process.env.SPRITE_NAME || 'claimit-hackmas',
-    entityId: 'ENT-UK-01',
-    entityName: 'Acme Enterprise Research Ltd',
-    fromEmail: 'claimIT Finance <expenses@onboarding.resend.dev>',
-    baseCurrency: 'GBP',
-    retentionCode: 'UK_HMRC',
-    boxInboxPath: '/ClaimIT/Inbox',
-    boxPolicyPath: '/ClaimIT/Policies/Global-Travel-and-Expense-Policy.md',
-    boxArchivePath: '/ClaimIT/Approved',
-    supportedErpPayouts: ['GBP', 'EUR', 'USD'],
-    policy: structuredClone(DEFAULT_POLICY),
-    purchaseOrders: structuredClone(DEFAULT_PURCHASE_ORDERS),
-    budgets: structuredClone(DEFAULT_GRANTS_AND_BUDGETS),
-    costCentres,
-    personas,
-    delegations: [],
-    payeeMappings: { 'acct-alex': 'EMP-10042', 'acct-samira': 'EMP-10018', 'acct-maya': 'EMP-10011', 'acct-northstar': 'VND-88410' },
-    bankProfiles: { 'acct-alex': alexBank, 'acct-northstar': vendorBank },
-    claims: [pendingClaim, invClaim],
-    batches: [],
-    legalHolds: [],
-    emailOutbox: [
-      {
-        emailId: 'em_seed_001',
-        template: 'approver_action_required',
-        from: 'claimIT Finance <expenses@onboarding.resend.dev>',
-        to: 'samira.patel@acme-enterprise.io',
-        subject: '[Action Required] CLM-101 · GBP 368.00 · Green Lane (100/100)',
-        preview: 'Alex Rivera submitted CLM-101 (Edinburgh Client Workshop & UKRI Partner Review) for GBP 368.00. Forensic Trust Score: 100/100. 1 soft dining note attached.',
-        mode: 'SANDBOX_SIM',
-        status: 'delivered',
-        sentAt: '2026-12-31T09:15:00Z'
-      }
-    ],
-    guestInvitations: [{
-      token: 'guest-demo-hackmas', otpCode: '482916', guestName: 'Dr. Clara Lindqvist',
-      guestEmail: 'clara.lindqvist@kth.se', eventName: 'Keynote Speaker — Winter Symposium',
-      costCentre: 'ENG-PLAT', sponsorId: 'acct-samira', maxAmountMinor: 80000, currency: 'GBP',
-      status: 'invited', createdAt: '2026-12-30T10:00:00Z', claimId: null
-    }],
-    agentFeed: [{
-      id: 'msg-welcome', role: 'agent',
-      title: 'claimIT Enterprise Agent ready',
-      text: 'Drop PDF/image receipts, pull from Box /ClaimIT/Inbox, or dictate context via Deepgram. All approvals, guest invites, and payouts trigger automated zero-PII email notifications.',
-      skillsUsed: ['receipt-intake', 'box-vault', 'voice-concierge'],
-      connectorsUsed: ['box', 'resend', 'deepgram', 'pinecone'],
-      at: new Date().toISOString()
-    }],
-    nextClaimSeq: 105
-  };
+  s.claims = [pendingClaim, invClaim];
+  s.guestInvitations = [{
+    token: 'guest-demo-hackmas', otpCode: '482916', guestName: 'Dr. Clara Lindqvist',
+    guestEmail: 'clara.lindqvist@kth.se', eventName: 'Keynote Speaker — Winter Symposium',
+    costCentre: 'ENG-PLAT', sponsorId: 'acct-samira', maxAmountMinor: 80000, currency: 'GBP',
+    status: 'invited', createdAt: new Date().toISOString(), claimId: null
+  }];
+  s.emailOutbox = [{
+    emailId: 'em_demo_001', template: 'approver_action_required',
+    from: s.fromEmail, to: 'samira.patel@acme-enterprise.io',
+    subject: '[Action Required] CLM-101 · GBP 368.00 · Green Lane (100/100)',
+    preview: 'Alex Rivera submitted CLM-101 (Edinburgh Client Workshop) for GBP 368.00. Forensic Trust Score: 100/100.',
+    mode: 'SANDBOX_SIM', status: 'delivered', sentAt: new Date().toISOString()
+  }];
+  s.nextClaimSeq = 105;
+  return s;
 }
 
 export class ClaimITAgentOrchestrator {
@@ -171,7 +181,7 @@ export class ClaimITAgentOrchestrator {
     this.receiptBlobs = new Map();
 
     const saved = db.loadWorkspaceState();
-    this.state = saved || buildInitialSeedState();
+    this.state = saved || buildCleanWorkspaceState();
     if (!this.state.emailOutbox) this.state.emailOutbox = [];
     if (!this.state.fromEmail) this.state.fromEmail = 'claimIT Finance <expenses@onboarding.resend.dev>';
     if (!saved) this.persist();
@@ -186,6 +196,33 @@ export class ClaimITAgentOrchestrator {
 
   persist() {
     this.db.saveWorkspaceState(this.state);
+  }
+
+  // ---- Demo Mode Loader & Clean Reset ----
+  async loadDemoDataset(actorId) {
+    this.state = populateEndToEndDemoState(buildCleanWorkspaceState());
+    for (const c of this.state.claims) {
+      await this.pinecone.upsertClaimMemory(c);
+    }
+    this.pushAgentMessage({
+      role: 'agent',
+      title: 'End-to-End Demo Dataset loaded',
+      text: 'Loaded CLM-101 (Pending Approval, 60/40 grant split), INV-204 (Approved 3-Way PO Supplier Invoice), and an External Guest Invite (OTP 482916). Reset anytime back to a clean workspace.',
+      skillsUsed: ['receipt-intake', 'box-vault'],
+      connectorsUsed: ['pinecone']
+    });
+    this.persist();
+    this.broadcast('state_updated', { reason: 'demo_loaded' });
+    return { ok: true, demoMode: true, claimsCount: this.state.claims.length };
+  }
+
+  async resetCleanWorkspace(actorId) {
+    this.receiptBlobs.clear();
+    this.box.ingestedFileIds.clear();
+    this.state = buildCleanWorkspaceState();
+    this.persist();
+    this.broadcast('state_updated', { reason: 'workspace_reset' });
+    return { ok: true, demoMode: false, claimsCount: 0 };
   }
 
   pushAgentMessage(msg) {
@@ -209,7 +246,7 @@ export class ClaimITAgentOrchestrator {
   }
 
   nextId(prefix = 'CLM') {
-    const num = this.state.nextClaimSeq || 105;
+    const num = this.state.nextClaimSeq || 101;
     this.state.nextClaimSeq = num + 1;
     return `${prefix}-${num}`;
   }
@@ -266,6 +303,7 @@ export class ClaimITAgentOrchestrator {
 
     return {
       spriteId: this.state.spriteId,
+      demoMode: Boolean(this.state.demoMode),
       runningOnSprite: this.gateway.runningOnSprite,
       entityId: this.state.entityId,
       entityName: this.state.entityName,
@@ -281,6 +319,7 @@ export class ClaimITAgentOrchestrator {
       delegations: this.state.delegations ?? [],
       skills: AGENT_SKILLS,
       policy: this.state.policy,
+      purchaseOrders: this.state.purchaseOrders,
       budgets: this.state.budgets,
       costCentres: this.state.costCentres,
       claims: enrichedClaims,
@@ -299,6 +338,199 @@ export class ClaimITAgentOrchestrator {
     };
   }
 
+  // ---- File New Claim Composer (Manual / Hybrid with Uploaded Files + Optional Split + Optional Invoice PO) ----
+  async createNewClaim(actorId, payload = {}) {
+    const actor = this.getActor(actorId);
+    const claimType = payload.claimType === 'invoice' ? 'invoice' : 'expense';
+    const claimId = this.nextId(claimType === 'invoice' ? 'INV' : 'CLM');
+    const purpose = String(payload.purpose ?? '').trim() || (claimType === 'invoice' ? 'Supplier Invoice Payment' : 'Business Expense Claim');
+    const costCentre = payload.costCentre || actor.costCentre || 'ENG-PLAT';
+    const currency = payload.currency || this.state.baseCurrency || 'GBP';
+    const today = new Date().toISOString().slice(0, 10);
+
+    const receipts = [];
+    const lines = [];
+
+    // 1. Handle any real uploaded files attached inside the File New Claim composer
+    if (Array.isArray(payload.files) && payload.files.length > 0) {
+      for (const file of payload.files) {
+        const cleanB64 = String(file.base64Data ?? '').replace(/^data:[^;]+;base64,/, '');
+        const bytes = cleanB64 ? Buffer.from(cleanB64, 'base64') : null;
+        const mimeType = file.mimeType || (/\.png$/i.test(file.filename) ? 'image/png' : /\.jpe?g$/i.test(file.filename) ? 'image/jpeg' : 'application/pdf');
+        const meta = await inspectUploadedFile({ filename: file.filename, mimeType, bytes });
+        const ext = await this.extractor.extract({ ocrText: file.ocrText || meta.asciiHint, filename: file.filename, mimeType, bytes, claimType });
+        const e = ext.extracted;
+        const rcptId = `rcpt-up-${randomUUID().slice(0, 8)}`;
+        const sha = computeDeterministicChecksum(`${file.filename}:${bytes?.length ?? 0}:${meta.pdfProducer}:${meta.pdfCreator}`);
+        if (bytes) this.receiptBlobs.set(rcptId, bytes);
+        receipts.push({
+          id: rcptId, filename: file.filename, mediaType: mimeType, pageCount: meta.pageCount, sha256: sha,
+          pdfProducer: meta.pdfProducer, pdfCreator: meta.pdfCreator,
+          pages: [{ page: 1, label: `Uploaded ${meta.isImage ? 'Image' : 'PDF'} (${meta.pageCount}p)`, ocrText: meta.asciiHint || `${e.merchant}\nTotal Paid: ${e.currency} ${(e.amountMinor / 100).toFixed(2)}` }]
+        });
+
+        // If user did NOT also supply an explicit manual line for this file, create an extracted line
+        if (!Array.isArray(payload.lines) || payload.lines.length === 0) {
+          lines.push({
+            id: `line-${lines.length + 1}-${randomUUID().slice(0, 4)}`,
+            merchant: payload.merchant?.trim() || e.merchant,
+            description: payload.description?.trim() || e.description,
+            category: payload.category || e.category,
+            date: payload.date || e.date,
+            currency: payload.currency || e.currency,
+            amountMinor: payload.amountDecimal ? (parseMinorUnits(String(payload.amountDecimal), currency) ?? e.amountMinor) : e.amountMinor,
+            receiptId: rcptId, receiptPage: 1, receiptSha256: sha,
+            exceptionReason: String(payload.exceptionReason ?? '').trim(),
+            reviewed: true
+          });
+        }
+      }
+    }
+
+    // 2. Handle explicit manual line entry (or array of lines)
+    if (Array.isArray(payload.lines) && payload.lines.length > 0) {
+      payload.lines.forEach((rawLine, idx) => {
+        const lineCcy = rawLine.currency || currency;
+        const minor = Number.isSafeInteger(rawLine.amountMinor) ? rawLine.amountMinor : parseMinorUnits(String(rawLine.amountDecimal || '0'), lineCcy);
+        if (!minor) throw new Error(`Line ${idx + 1} requires a valid positive amount.`);
+        const linkedReceipt = receipts[idx] ?? receipts[0] ?? null;
+        lines.push({
+          id: `line-${idx + 1}-${randomUUID().slice(0, 4)}`,
+          merchant: String(rawLine.merchant || 'Merchant').trim(),
+          description: String(rawLine.description || purpose).trim(),
+          category: rawLine.category || (claimType === 'invoice' ? 'consulting' : 'meals'),
+          date: rawLine.date || today,
+          currency: lineCcy,
+          amountMinor: minor,
+          receiptId: linkedReceipt?.id || '',
+          receiptPage: 1,
+          receiptSha256: linkedReceipt?.sha256,
+          missingReason: linkedReceipt ? '' : (String(rawLine.missingReason || 'Receipt to be attached or below threshold').trim()),
+          exceptionReason: String(rawLine.exceptionReason || '').trim(),
+          reviewed: true
+        });
+      });
+    } else if (lines.length === 0) {
+      const minor = parseMinorUnits(String(payload.amountDecimal || '0'), currency);
+      if (!minor) throw new Error('Enter an expense amount or upload a receipt PDF/photo.');
+      const rcptId = `rcpt-man-${randomUUID().slice(0, 6)}`;
+      receipts.push({
+        id: rcptId, filename: `${(payload.merchant || 'Expense').replace(/[^A-Za-z0-9_-]+/g, '-')}-${today}.pdf`,
+        mediaType: 'application/pdf', pageCount: 1, sha256: computeDeterministicChecksum(`${claimId}:${minor}:${payload.merchant}`),
+        pdfProducer: 'claimIT Claim Attestation',
+        pages: [{ page: 1, label: 'Expense Record', ocrText: `${payload.merchant || purpose}\nDate: ${payload.date || today}\nTotal Paid: ${currency} ${(minor / 100).toFixed(2)}` }]
+      });
+      lines.push({
+        id: `line-1-${randomUUID().slice(0, 4)}`,
+        merchant: String(payload.merchant || 'Merchant').trim(),
+        description: String(payload.description || purpose).trim(),
+        category: payload.category || (claimType === 'invoice' ? 'consulting' : 'meals'),
+        date: payload.date || today,
+        currency,
+        amountMinor: minor,
+        receiptId: rcptId,
+        receiptPage: 1,
+        receiptSha256: receipts[0].sha256,
+        exceptionReason: String(payload.exceptionReason || '').trim(),
+        reviewed: true
+      });
+    }
+
+    let invoiceMetadata = null;
+    if (claimType === 'invoice') {
+      const grossMinor = lines.reduce((s, l) => s + l.amountMinor, 0);
+      const taxMinor = Math.round(grossMinor / 6); // 20% VAT default if not specified
+      invoiceMetadata = {
+        vendorName: String(payload.vendorName || lines[0]?.merchant || 'Supplier').trim(),
+        vendorTaxId: String(payload.vendorTaxId || 'GB-000000000').trim(),
+        invoiceNumber: String(payload.invoiceNumber || `INV-${claimId}`).trim(),
+        poNumber: String(payload.poNumber || '').trim(),
+        dueDate: payload.dueDate || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+        netMinor: grossMinor - taxMinor,
+        taxMinor,
+        grossMinor,
+        supportingDocAttached: receipts.length > 0
+      };
+    }
+
+    const splitFunding = Array.isArray(payload.splitFunding) && payload.splitFunding.length > 0 ? payload.splitFunding : null;
+    let claim = createDraft(claimId, actor.id, {
+      claimType, costCentre, purpose, reimbursementCurrency: currency,
+      splitFunding, invoiceMetadata, receipts, lines, source: 'claim_composer'
+    });
+
+    if (receipts.length > 0) {
+      const merged = await mergeEvidencePacket(pdfLib, this.hydrateReceiptsForMerge(receipts), {
+        claimId, claimType, purpose, claimantName: actor.name, costCentre, includeCoverIndex: true
+      });
+      const diskPath = this.db.savePacketPdf(claimId, merged.pdfBytes);
+      claim.mergedPacket = { filename: merged.filename, totalPages: merged.totalPages, coverPage: merged.coverPage, checksum: merged.checksum, diskPath, pageMapEntries: [...merged.pageMap.entries()] };
+      for (const l of claim.draftData.lines) {
+        const m = merged.pageMap.get(l.receiptId);
+        if (m) { l.mergedPage = m.startPage; l.mergedRange = m.rangeLabel; }
+      }
+    }
+
+    const sem = await this.pinecone.findSemanticDuplicateReceipts(claim);
+    claim.semanticMatches = sem.matches;
+    await this.pinecone.upsertClaimMemory(claim);
+    this.state.claims.unshift(claim);
+    this.persist();
+
+    // Optionally submit immediately if user clicked "File & Submit Now"
+    if (payload.submitImmediately) {
+      return this.submitClaim(actorId, claimId, {});
+    }
+
+    const enriched = await this.enrichClaim(claim);
+    this.pushAgentMessage({
+      role: 'agent', title: `Filed new ${claimType === 'invoice' ? 'invoice' : 'expense'} draft ${claimId}`,
+      text: `${purpose} (${formatMinorUnits(lines.reduce((s, l) => s + l.amountMinor, 0), currency)}) · Forensic Trust Score ${enriched.forensics.trustScore}/100.`,
+      claimId, skillsUsed: ['receipt-intake', 'forensic-shield'], connectorsUsed: ['pinecone']
+    });
+    this.broadcast('state_updated', { reason: 'claim_created', claimId });
+    return { ok: true, claim: enriched };
+  }
+
+  // ---- Deepgram Spoken Policy Explainer (Pinecone Policy RAG + Box Policy + Deepgram Aura-2 TTS!) ----
+  async explainPolicyAloud(actorId, { question = '', category = '', ruleId = '' } = {}) {
+    const queryText = String(question || (category ? `${category} expense policy limit` : ruleId ? `Explain policy rule ${ruleId}` : 'travel and dining expense policy limits')).trim();
+    const rag = await this.pinecone.queryPolicyRag(queryText);
+    const top = rag.citations?.[0];
+
+    let catKey = String(category || '').toLowerCase();
+    if (!catKey) {
+      const m = queryText.match(/\b(lodging|hotel|meals?|dinner|dining|transport|rail|taxi|flights?|supplies|invoice|consulting|software)\b/i);
+      if (m) {
+        catKey = m[1].toLowerCase().replace(/^hotel$/, 'lodging').replace(/^meals?$|dinner|dining/, 'meals').replace(/rail|taxi/, 'transport').replace(/flights?/, 'flights').replace(/invoice/, 'consulting');
+      }
+    }
+    const g = catKey ? getPolicyGuidanceForCategory(catKey, this.state.policy) : null;
+
+    const spokenParts = [];
+    if (g?.found) {
+      spokenParts.push(`Under ${this.state.policy.policyVersion}, ${g.label} is capped at ${g.ceilingFormatted} per line and maps to general ledger account ${g.glAccount}.`);
+      spokenParts.push(`Itemised receipts are required above ${g.receiptRequiredAboveFormatted}, and claims must be submitted within ${g.maxReceiptAgeDays} days.`);
+    }
+    if (top) {
+      spokenParts.push(`${top.text}`);
+    }
+    if (spokenParts.length === 0) {
+      spokenParts.push(`Under policy ${this.state.policy.policyVersion} synced from Box, itemised receipts are required above GBP 25.00, meals are capped at GBP 100.00, and hotel lodging is capped at GBP 350.00.`);
+    }
+    const script = spokenParts.join(' ');
+    const tts = await this.deepgram.synthesizeBrief(script);
+
+    this.pushAgentMessage({
+      role: 'agent',
+      title: `Spoken Policy Guide (${this.state.policy.policyVersion} · Deepgram + Pinecone)`,
+      text: script,
+      skillsUsed: ['policy-advisor', 'voice-concierge'],
+      connectorsUsed: ['pinecone', 'deepgram', 'box']
+    });
+    return { ok: true, question: queryText, policyVersion: this.state.policy.policyVersion, guidance: g, citations: rag.citations, script, ...tts };
+  }
+
   // ---- Enterprise Setup & Cost Centres ----
   async updateEnterpriseSetup(actorId, input) {
     const actor = this.getActor(actorId);
@@ -309,12 +541,7 @@ export class ClaimITAgentOrchestrator {
     if (input.fromEmail?.trim()) this.state.fromEmail = input.fromEmail.trim();
     if (input.boxInboxPath?.trim()) this.state.boxInboxPath = input.boxInboxPath.trim();
     if (input.boxArchivePath?.trim()) this.state.boxArchivePath = input.boxArchivePath.trim();
-
-    await this.workos.emitAuditEvent({
-      action: 'enterprise_config_updated', actorId: actor.id, actorName: actor.name,
-      targetType: 'entity', targetId: this.state.entityId,
-      metadata: { entityName: this.state.entityName, retentionCode: this.state.retentionCode }
-    });
+    await this.workos.emitAuditEvent({ action: 'enterprise_config_updated', actorId: actor.id, actorName: actor.name, targetId: this.state.entityId, metadata: { entityName: this.state.entityName, retentionCode: this.state.retentionCode } });
     this.persist();
     this.broadcast('state_updated', { reason: 'setup_updated' });
     return { ok: true, readiness: this.computeReadinessScorecard() };
@@ -325,9 +552,7 @@ export class ClaimITAgentOrchestrator {
     requirePermission(actor, 'admin:configure', null, { delegations: this.state.delegations });
     const cleanCode = String(code ?? '').trim().toUpperCase();
     if (!cleanCode || !name?.trim()) throw new Error('Cost centre code and display name are required.');
-    if (!primaryApproverId || !backupApproverId || primaryApproverId === backupApproverId) {
-      throw new Error('Primary and Backup Approvers must be two distinct individuals (Separation of Duties).');
-    }
+    if (!primaryApproverId || !backupApproverId || primaryApproverId === backupApproverId) throw new Error('Primary and Backup Approvers must be two distinct individuals.');
     const entry = { code: cleanCode, name: name.trim(), primaryApproverId, backupApproverId, slaHours: Number(slaHours) || 48 };
     const idx = this.state.costCentres.findIndex(c => c.code === cleanCode);
     if (idx >= 0) this.state.costCentres[idx] = entry;
@@ -337,7 +562,7 @@ export class ClaimITAgentOrchestrator {
     return { ok: true, costCentre: entry };
   }
 
-  // ---- People, RBAC, Delegations & Employee Onboarding Email ----
+  // ---- People, RBAC & Delegations ----
   async inviteEmployee(actorId, { name, email, title = 'Staff Member', department = 'Operations', costCentre = 'ENG-PLAT', roles = ['employee'] }) {
     const actor = this.getActor(actorId);
     requirePermission(actor, 'rbac:manage', null, { delegations: this.state.delegations });
@@ -349,15 +574,11 @@ export class ClaimITAgentOrchestrator {
     this.state.payeeMappings[id] = `EMP-${Math.floor(10000 + Math.random() * 89999)}`;
 
     const mail = await this.dispatchEmail({
-      template: 'employee_onboarding',
-      to: user.email,
+      template: 'employee_onboarding', to: user.email,
       subject: `Welcome to ${this.state.entityName} Expenses (claimIT)`,
-      text: `Hi ${user.name},\n\nYou have been provisioned on ${this.state.entityName}'s claimIT workspace with role(s): ${safeRoles.join(', ')} (Cost Centre: ${costCentre}).\n\nNext steps:\n1. Sign in via corporate SSO and verify your bank payout details (UK BACS / SEPA IBAN / US ACH).\n2. Review our Expense Policy (${this.state.policy.policyVersion}) synced from Box.\n3. Upload receipt PDFs/photos or pull directly from Box ${this.state.boxInboxPath}.`
+      text: `Hi ${user.name},\n\nYou have been provisioned on ${this.state.entityName}'s claimIT workspace with role(s): ${safeRoles.join(', ')} (Cost Centre: ${costCentre}).\n\nNext steps:\n1. Verify your payout bank rail (UK BACS / SEPA IBAN / US ACH).\n2. Listen to our spoken Policy Guide (${this.state.policy.policyVersion}) synced from Box.\n3. Click "File New Claim" or drop receipts in Box ${this.state.boxInboxPath}.`
     });
-    await this.workos.emitAuditEvent({
-      action: 'user_provisioned', actorId: actor.id, actorName: actor.name,
-      targetType: 'user', targetId: id, metadata: { roles: safeRoles, costCentre }
-    });
+    await this.workos.emitAuditEvent({ action: 'user_provisioned', actorId: actor.id, actorName: actor.name, targetId: id, metadata: { roles: safeRoles, costCentre } });
     this.persist();
     this.broadcast('state_updated', { reason: 'user_invited' });
     return { ok: true, user, email: mail.record };
@@ -371,10 +592,6 @@ export class ClaimITAgentOrchestrator {
     const safeRoles = (roles || []).filter(r => Boolean(ROLES[r]));
     if (safeRoles.length === 0) throw new Error('At least one valid role is required.');
     user.roles = safeRoles;
-    await this.workos.emitAuditEvent({
-      action: 'rbac_roles_updated', actorId: actor.id, actorName: actor.name,
-      targetType: 'user', targetId: targetUserId, metadata: { roles: safeRoles }
-    });
     this.persist();
     this.broadcast('state_updated', { reason: 'roles_updated' });
     return { ok: true, user };
@@ -384,13 +601,7 @@ export class ClaimITAgentOrchestrator {
     const actor = this.getActor(actorId);
     requirePermission(actor, 'rbac:manage', null, { delegations: this.state.delegations });
     if (!fromAccountId || !delegateId || fromAccountId === delegateId) throw new Error('Select two distinct users for OOO delegation.');
-    const del = {
-      delegationId: `DEL-${randomUUID().slice(0, 6).toUpperCase()}`,
-      fromAccountId, delegateId, role,
-      validFrom: new Date().toISOString(),
-      validUntil: validUntil || new Date(Date.now() + 7 * 86400000).toISOString(),
-      grantedBy: actor.id, revoked: false
-    };
+    const del = { delegationId: `DEL-${randomUUID().slice(0, 6).toUpperCase()}`, fromAccountId, delegateId, role, validFrom: new Date().toISOString(), validUntil: validUntil || new Date(Date.now() + 7 * 86400000).toISOString(), grantedBy: actor.id, revoked: false };
     this.state.delegations.unshift(del);
     this.persist();
     this.broadcast('state_updated', { reason: 'delegation_created' });
@@ -408,28 +619,23 @@ export class ClaimITAgentOrchestrator {
     return { ok: true };
   }
 
-  // ---- Bank Profile & BEC Fraud Alert Email ----
+  // ---- Bank Profile & BEC Fraud Alert ----
   async updateBankProfile(actorId, input) {
     const actor = this.getActor(actorId);
     const targetId = input.accountId || actor.id;
     const existing = this.state.bankProfiles[targetId] ?? null;
     const saved = saveClaimantBankProfile(existing, { ...input, accountId: targetId }, actor.id);
     this.state.bankProfiles[targetId] = saved;
-
     if (saved.bankChangeAlert) {
       const financeLead = this.state.personas.find(p => p.roles.includes('finance'));
       if (financeLead) {
         await this.dispatchEmail({
-          template: 'bec_fraud_alert',
-          to: financeLead.email,
+          template: 'bec_fraud_alert', to: financeLead.email,
           subject: `[BEC Fraud Hold] Bank payout details modified for ${saved.legalName}`,
-          text: `Security Alert: Verified bank details for ${saved.legalName} (${targetId}) were modified.\nNew masked rail: ${saved.maskedSummary}\n\nPayouts for this account are automatically blocked until Finance completes out-of-band callback verification in claimIT.`
+          text: `Security Alert: Verified bank details for ${saved.legalName} (${targetId}) were modified (${saved.maskedSummary}). Payouts are blocked until Finance verifies out-of-band.`
         });
       }
-      await this.workos.emitAuditEvent({
-        action: 'bec_bank_change_hold', actorId: actor.id, actorName: actor.name,
-        targetType: 'bank_profile', targetId, metadata: { maskedSummary: saved.maskedSummary }
-      });
+      await this.workos.emitAuditEvent({ action: 'bec_bank_change_hold', actorId: actor.id, actorName: actor.name, targetId, metadata: { maskedSummary: saved.maskedSummary } });
     }
     this.persist();
     this.broadcast('state_updated', { reason: 'bank_profile_updated' });
@@ -448,41 +654,29 @@ export class ClaimITAgentOrchestrator {
     return getScopedBankProfileView(profile, actor, { delegations: this.state.delegations });
   }
 
-  // ---- SLA Overdue Hygiene Email Nudge ----
-  async sendSlaNudges(actorId) {
+  async sendSlaNudges() {
     const pending = this.state.claims.filter(c => c.status === 'pendingApproval');
     const sent = [];
     for (const c of pending) {
       const approver = this.state.personas.find(p => p.id === c.approverId);
       if (!approver) continue;
       const mail = await this.dispatchEmail({
-        template: 'sla_overdue_nudge',
-        to: approver.email,
+        template: 'sla_overdue_nudge', to: approver.email,
         subject: `[SLA Reminder] ${c.id} awaiting approval (${formatMinorUnits(c.submission.totalMinor, c.submission.currency)})`,
-        text: `Reminder: ${c.id} (${c.submission.purpose}) is pending your budget-holder review within the 48-hour SLA window. Sign in to claimIT to review the merged Evidence Packet or play the 20-second Audio Brief.`
+        text: `Reminder: ${c.id} (${c.submission.purpose}) is pending your review within the 48-hour SLA.`
       });
       sent.push(mail.record);
     }
     return { ok: true, nudgesSent: sent.length, emails: sent };
   }
 
-  // ---- Real Receipt File Upload (PDF / JPG / PNG) ----
+  // ---- Direct Receipt Upload ----
   async uploadReceipts(actorId, { claimId = null, files = [] } = {}) {
+    if (!claimId) return this.createNewClaim(actorId, { files });
     const actor = this.getActor(actorId);
-    if (!Array.isArray(files) || files.length === 0) throw new Error('Select at least one receipt file (PDF, JPG, or PNG).');
+    const claim = this.state.claims.find(c => c.id === claimId && c.status === 'draft');
+    if (!claim) return this.createNewClaim(actorId, { files });
 
-    let claim = claimId ? this.state.claims.find(c => c.id === claimId && c.status === 'draft') : null;
-    const isNew = !claim;
-    if (!claim) {
-      const newId = this.nextId('CLM');
-      claim = createDraft(newId, actor.id, {
-        claimType: 'expense', costCentre: actor.costCentre || 'ENG-PLAT',
-        purpose: files.length === 1 ? `Expense — ${files[0].filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')}` : `Expense Claim (${files.length} uploaded receipts)`,
-        reimbursementCurrency: this.state.baseCurrency || 'GBP', source: 'file_upload'
-      });
-    }
-
-    let suggestedSplit = claim.splitFunding;
     for (const file of files) {
       const cleanB64 = String(file.base64Data ?? '').replace(/^data:[^;]+;base64,/, '');
       const bytes = cleanB64 ? Buffer.from(cleanB64, 'base64') : null;
@@ -490,51 +684,19 @@ export class ClaimITAgentOrchestrator {
       const meta = await inspectUploadedFile({ filename: file.filename, mimeType, bytes });
       const ext = await this.extractor.extract({ ocrText: file.ocrText || meta.asciiHint, filename: file.filename, mimeType, bytes, claimType: claim.claimType });
       const e = ext.extracted;
-      const mem = await this.pinecone.suggestVendorMemory(`${e.merchant} ${e.description}`);
-      if (!suggestedSplit && mem.suggestions?.[0]?.suggestedSplit) suggestedSplit = mem.suggestions[0].suggestedSplit;
-
       const rcptId = `rcpt-up-${randomUUID().slice(0, 8)}`;
-      const sha = computeDeterministicChecksum(`${file.filename}:${bytes?.length ?? 0}:${meta.pdfProducer}:${meta.pdfCreator}:${meta.asciiHint.slice(0, 64)}`);
+      const sha = computeDeterministicChecksum(`${file.filename}:${bytes?.length ?? 0}:${meta.pdfProducer}:${meta.pdfCreator}`);
       if (bytes) this.receiptBlobs.set(rcptId, bytes);
-
-      claim.receipts.push({
-        id: rcptId, filename: file.filename, mediaType: mimeType, pageCount: meta.pageCount, sha256: sha,
-        pdfProducer: meta.pdfProducer, pdfCreator: meta.pdfCreator,
-        pages: [{ page: 1, label: `Uploaded ${meta.isImage ? 'Image' : 'PDF'} (${meta.pageCount}p)`, ocrText: file.ocrText || meta.asciiHint || `${e.merchant}\nDate: ${e.date}\nTotal Paid: ${e.currency} ${(e.amountMinor / 100).toFixed(2)}` }]
-      });
-      claim.draftData.lines.push({
-        id: `line-${claim.draftData.lines.length + 1}-${randomUUID().slice(0, 4)}`,
-        merchant: e.merchant, description: e.description, category: e.category, date: e.date,
-        currency: e.currency, amountMinor: e.amountMinor, receiptId: rcptId, receiptPage: 1, receiptSha256: sha, reviewed: true, extractedBy: ext.provider
-      });
+      claim.receipts.push({ id: rcptId, filename: file.filename, mediaType: mimeType, pageCount: meta.pageCount, sha256: sha, pdfProducer: meta.pdfProducer, pdfCreator: meta.pdfCreator, pages: [{ page: 1, label: `Uploaded (${meta.pageCount}p)`, ocrText: meta.asciiHint || `${e.merchant}\nTotal Paid: ${e.currency} ${(e.amountMinor / 100).toFixed(2)}` }] });
+      claim.draftData.lines.push({ id: `line-${claim.draftData.lines.length + 1}-${randomUUID().slice(0, 4)}`, merchant: e.merchant, description: e.description, category: e.category, date: e.date, currency: e.currency, amountMinor: e.amountMinor, receiptId: rcptId, receiptPage: 1, receiptSha256: sha, reviewed: true });
     }
-    if (suggestedSplit) claim.splitFunding = suggestedSplit;
 
-    const merged = await mergeEvidencePacket(pdfLib, this.hydrateReceiptsForMerge(claim.receipts), {
-      claimId: claim.id, claimType: claim.claimType, purpose: claim.draftData.purpose, claimantName: actor.name, costCentre: claim.costCentre, includeCoverIndex: true
-    });
+    const merged = await mergeEvidencePacket(pdfLib, this.hydrateReceiptsForMerge(claim.receipts), { claimId: claim.id, claimType: claim.claimType, purpose: claim.draftData.purpose, claimantName: actor.name, costCentre: claim.costCentre, includeCoverIndex: true });
     const diskPath = this.db.savePacketPdf(claim.id, merged.pdfBytes);
     claim.mergedPacket = { filename: merged.filename, totalPages: merged.totalPages, coverPage: merged.coverPage, checksum: merged.checksum, diskPath, pageMapEntries: [...merged.pageMap.entries()] };
-    for (const line of claim.draftData.lines) {
-      const m = merged.pageMap.get(line.receiptId);
-      if (m) { line.mergedPage = m.startPage; line.mergedRange = m.rangeLabel; }
-    }
-
-    const sem = await this.pinecone.findSemanticDuplicateReceipts(claim);
-    claim.semanticMatches = sem.matches;
-    await this.pinecone.upsertClaimMemory(claim);
-    if (isNew) this.state.claims.unshift(claim);
     this.persist();
-
-    const enriched = await this.enrichClaim(claim);
-    const totalMinor = claim.draftData.lines.reduce((s, l) => s + l.amountMinor, 0);
-    this.pushAgentMessage({
-      role: 'agent', title: `Processed ${files.length} receipt(s) into ${claim.id} (${merged.totalPages}p PDF)`,
-      text: `Forensic Trust Score ${enriched.forensics.trustScore}/100 (${enriched.forensics.laneLabel}). Total: ${formatMinorUnits(totalMinor, 'GBP')}.`,
-      claimId: claim.id, skillsUsed: ['receipt-intake', 'forensic-shield'], connectorsUsed: ['pinecone']
-    });
-    this.broadcast('state_updated', { reason: 'receipts_uploaded', claimId: claim.id });
-    return { ok: true, claim: enriched };
+    this.broadcast('state_updated', { reason: 'receipts_attached', claimId: claim.id });
+    return { ok: true, claim: await this.enrichClaim(claim) };
   }
 
   async updateDraftLine(actorId, claimId, { lineId, merchant, amountDecimal, category, currency, exceptionReason, purpose } = {}) {
@@ -547,10 +709,7 @@ export class ClaimITAgentOrchestrator {
         if (typeof merchant === 'string' && merchant.trim()) line.merchant = merchant.trim();
         if (typeof category === 'string' && category.trim()) line.category = category.trim();
         if (typeof currency === 'string' && /^[A-Z]{3}$/.test(currency)) line.currency = currency;
-        if (amountDecimal !== undefined) {
-          const minor = parseMinorUnits(String(amountDecimal), line.currency);
-          if (minor) line.amountMinor = minor;
-        }
+        if (amountDecimal !== undefined) { const minor = parseMinorUnits(String(amountDecimal), line.currency); if (minor) line.amountMinor = minor; }
         if (typeof exceptionReason === 'string') line.exceptionReason = exceptionReason.trim();
         line.reviewed = true;
       }
@@ -560,19 +719,15 @@ export class ClaimITAgentOrchestrator {
     return { ok: true, claim: await this.enrichClaim(claim) };
   }
 
-  // ---- Box Inbox Import ----
   async ingestFromBox(actorId) {
     const actor = this.getActor(actorId);
     const inbox = await this.box.pollInbox();
-    if (inbox.items.length === 0) {
-      this.box.ingestedFileIds.clear();
-      return this.ingestFromBox(actorId);
-    }
+    if (inbox.items.length === 0) { this.box.ingestedFileIds.clear(); return this.ingestFromBox(actorId); }
+
     const claimId = this.nextId('CLM');
     const receipts = [];
     const lines = [];
     let suggestedSplit = null;
-
     for (let i = 0; i < inbox.items.length; i++) {
       const item = inbox.items[i];
       const ocrText = (item.pages ?? []).map(p => p.ocrText).join('\n');
@@ -580,7 +735,6 @@ export class ClaimITAgentOrchestrator {
       const e = ext.extracted;
       const mem = await this.pinecone.suggestVendorMemory(`${e.merchant} ${e.description}`);
       if (!suggestedSplit && mem.suggestions?.[0]?.suggestedSplit) suggestedSplit = mem.suggestions[0].suggestedSplit;
-
       const rcptId = `rcpt-box-${i + 1}-${Date.now().toString(36)}`;
       const sha = computeDeterministicChecksum(`${item.boxFileId}:${item.filename}:${ocrText}`);
       receipts.push({ id: rcptId, boxFileId: item.boxFileId, filename: item.filename, mediaType: 'application/pdf', pageCount: item.pages?.length ?? 1, sha256: sha, pdfProducer: item.pdfProducer ?? 'Box File', pages: item.pages });
@@ -591,7 +745,7 @@ export class ClaimITAgentOrchestrator {
 
     const draft = createDraft(claimId, actor.id, {
       claimType: 'expense', costCentre: actor.costCentre || 'ENG-PLAT',
-      purpose: `Edinburgh Client Trip (Imported from Box ${this.state.boxInboxPath})`, reimbursementCurrency: 'GBP',
+      purpose: `Edinburgh Client Trip (Box ${this.state.boxInboxPath})`, reimbursementCurrency: 'GBP',
       splitFunding: suggestedSplit ?? [{ code: 'GRT-UKRI-402', percent: 60 }, { code: 'ENG-PLAT', percent: 40 }],
       receipts, lines, source: 'box_watcher'
     });
@@ -607,26 +761,25 @@ export class ClaimITAgentOrchestrator {
     this.persist();
 
     const enriched = await this.enrichClaim(draft);
-    const totalMinor = lines.reduce((s, l) => s + l.amountMinor, 0);
-    this.pushAgentMessage({
-      role: 'agent', title: `Imported ${receipts.length} files from Box into ${claimId} (${formatMinorUnits(totalMinor, 'GBP')})`,
-      text: `Merged into a ${merged.totalPages}-page indexed PDF packet, applied 60/40 UKRI/Engineering split from Pinecone memory, and scored ${enriched.forensics.trustScore}/100.`,
-      claimId, skillsUsed: ['box-vault', 'receipt-intake', 'forensic-shield'], connectorsUsed: ['box', 'pinecone']
-    });
+    this.pushAgentMessage({ role: 'agent', title: `Imported ${receipts.length} receipts from Box into ${claimId}`, text: `Merged ${merged.totalPages}-page PDF packet, applied 60/40 grant split via Pinecone memory, Trust Score ${enriched.forensics.trustScore}/100.`, claimId, skillsUsed: ['box-vault', 'receipt-intake'], connectorsUsed: ['box', 'pinecone'] });
     this.broadcast('state_updated', { reason: 'box_ingested', claimId });
     return { ok: true, claim: enriched, ingested: receipts.length };
   }
 
-  // ---- Deepgram Voice Along the Journey ----
   async processVoiceExpense(actorId, { claimId = null, audioBuffer = null, mimeType = 'audio/webm', transcript = '' } = {}) {
     const actor = this.getActor(actorId);
     const dg = await this.deepgram.transcribeAudio({ audioBuffer, mimeType, fallbackTranscript: transcript });
     const spoken = dg.transcript;
 
+    // If asking a policy question by voice -> answer & speak policy via Deepgram Aura-2!
+    if (/\b(policy|limit|cap|allowed|rule|can i claim|reimbursable|minibar)\b/i.test(spoken) && !/\b(paid|spent|bought)\b/i.test(spoken)) {
+      const explained = await this.explainPolicyAloud(actorId, { question: spoken });
+      return { ok: true, action: 'policy_explained', transcript: spoken, ...explained };
+    }
+
     const approveMatch = spoken.match(/\bapprove\s+(?:claim\s+)?((?:CLM|INV)-\d+)\b/i);
     if (approveMatch) {
-      const targetId = approveMatch[1].toUpperCase();
-      const decided = await this.decideClaim(actorId, targetId, { decision: 'approve', reason: `Voice-approved via Deepgram: "${spoken}"`, acknowledgeExceptions: true });
+      const decided = await this.decideClaim(actorId, approveMatch[1].toUpperCase(), { decision: 'approve', reason: `Voice-approved via Deepgram: "${spoken}"`, acknowledgeExceptions: true });
       return { ok: true, action: 'approved', transcript: spoken, deepgramMode: dg.mode, claim: decided.claim };
     }
 
@@ -642,13 +795,9 @@ export class ClaimITAgentOrchestrator {
       for (const l of activeDraft.draftData.lines) { if (!l.exceptionReason) l.exceptionReason = `Voice note: ${spoken.slice(0, 110)}`; }
       this.persist();
       const enriched = await this.enrichClaim(activeDraft);
-      const msg = this.pushAgentMessage({
-        role: 'agent', title: `Voice context attached to ${activeDraft.id}`,
-        text: `Transcribed: "${spoken}"${splitMatch ? ` · Applied ${splitMatch[1]}/${splitMatch[2]} grant split.` : ''}`,
-        claimId: activeDraft.id, skillsUsed: ['voice-concierge'], connectorsUsed: ['deepgram']
-      });
+      this.pushAgentMessage({ role: 'agent', title: `Voice context attached to ${activeDraft.id}`, text: `"${spoken}"`, claimId: activeDraft.id, skillsUsed: ['voice-concierge'], connectorsUsed: ['deepgram'] });
       this.broadcast('state_updated', { reason: 'voice_enriched', claimId: activeDraft.id });
-      return { ok: true, action: 'draft_enriched', transcript: spoken, deepgramMode: dg.mode, claim: enriched, message: msg };
+      return { ok: true, action: 'draft_enriched', transcript: spoken, deepgramMode: dg.mode, claim: enriched };
     }
 
     let amountMinor = 6850;
@@ -676,32 +825,17 @@ export class ClaimITAgentOrchestrator {
     const newId = this.nextId('CLM');
     const rcptId = `rcpt-voice-${Date.now().toString(36)}`;
     const today = new Date().toISOString().slice(0, 10);
-    const voiceReceipt = {
-      id: rcptId, filename: `Voice-Note-${merchant.replace(/\s+/g, '-')}.pdf`, mediaType: 'application/pdf', pageCount: 1,
-      sha256: computeDeterministicChecksum(`${newId}:${spoken}`), pdfProducer: 'Deepgram Nova-3 Voice Attestation',
-      pages: [{ page: 1, label: 'Deepgram Voice Transcript', ocrText: `VOICE EXPENSE (Deepgram Nova-3)\nClaimant: ${actor.name}\nDate: ${today}\nMerchant: ${merchant}\n"${spoken}"\nTotal Paid: ${currency} ${(amountMinor / 100).toFixed(2)}` }]
-    };
-
-    const draft = createDraft(newId, actor.id, {
-      claimType: 'expense', costCentre: mem.suggestions?.[0]?.suggestedCostCentre || actor.costCentre || 'ENG-PLAT',
-      purpose: `Voice Expense — ${merchant}`, reimbursementCurrency: 'GBP', splitFunding,
-      receipts: [voiceReceipt],
-      lines: [{ id: 'line-voice-1', merchant, description: spoken.slice(0, 120), category, date: today, currency, amountMinor, receiptId: rcptId, receiptPage: 1, receiptSha256: voiceReceipt.sha256, reviewed: true, exceptionReason: amountMinor > 10000 && category === 'meals' ? spoken.slice(0, 100) : '' }],
-      source: 'deepgram_voice'
-    });
+    const voiceReceipt = { id: rcptId, filename: `Voice-Note-${merchant.replace(/\s+/g, '-')}.pdf`, mediaType: 'application/pdf', pageCount: 1, sha256: computeDeterministicChecksum(`${newId}:${spoken}`), pdfProducer: 'Deepgram Nova-3 Voice Attestation', pages: [{ page: 1, label: 'Deepgram Transcript', ocrText: `VOICE EXPENSE\nMerchant: ${merchant}\n"${spoken}"\nTotal Paid: ${currency} ${(amountMinor / 100).toFixed(2)}` }] };
+    const draft = createDraft(newId, actor.id, { claimType: 'expense', costCentre: mem.suggestions?.[0]?.suggestedCostCentre || actor.costCentre || 'ENG-PLAT', purpose: `Voice Expense — ${merchant}`, reimbursementCurrency: 'GBP', splitFunding, receipts: [voiceReceipt], lines: [{ id: 'line-voice-1', merchant, description: spoken.slice(0, 120), category, date: today, currency, amountMinor, receiptId: rcptId, receiptPage: 1, receiptSha256: voiceReceipt.sha256, reviewed: true, exceptionReason: amountMinor > 10000 && category === 'meals' ? spoken.slice(0, 100) : '' }], source: 'deepgram_voice' });
     const sem = await this.pinecone.findSemanticDuplicateReceipts(draft);
     draft.semanticMatches = sem.matches;
     await this.pinecone.upsertClaimMemory(draft);
     this.state.claims.unshift(draft);
     this.persist();
 
-    const msg = this.pushAgentMessage({
-      role: 'agent', title: `Drafted ${newId} via Deepgram Nova-3`,
-      text: `"${spoken}" → ${formatMinorUnits(amountMinor, currency)} at ${merchant} (${category}).`,
-      claimId: newId, skillsUsed: ['voice-concierge', 'policy-advisor'], connectorsUsed: ['deepgram', 'pinecone']
-    });
+    this.pushAgentMessage({ role: 'agent', title: `Drafted ${newId} via Deepgram Nova-3`, text: `"${spoken}" → ${formatMinorUnits(amountMinor, currency)} at ${merchant}.`, claimId: newId, skillsUsed: ['voice-concierge', 'policy-advisor'], connectorsUsed: ['deepgram', 'pinecone'] });
     this.broadcast('state_updated', { reason: 'voice_claim_created', claimId: newId });
-    return { ok: true, action: 'draft_created', transcript: spoken, deepgramMode: dg.mode, claim: await this.enrichClaim(draft), message: msg };
+    return { ok: true, action: 'draft_created', transcript: spoken, deepgramMode: dg.mode, claim: await this.enrichClaim(draft) };
   }
 
   async generateSpokenApprovalBrief(actorId, claimId) {
@@ -720,7 +854,6 @@ export class ClaimITAgentOrchestrator {
       softCount > 0 ? `There ${softCount === 1 ? 'is 1 policy note' : `are ${softCount} policy notes`} explained by the claimant.` : 'Zero policy exceptions.',
       enriched.forensics.highRiskCount > 0 ? `Caution: ${enriched.forensics.highRiskCount} high-risk forensic alerts require review.` : 'All controls verified. Ready to approve and archive to Box.'
     ].join(' ');
-
     const tts = await this.deepgram.synthesizeBrief(script);
     this.pushAgentMessage({ role: 'agent', title: `Spoken Brief ready for ${claim.id}`, text: script, claimId: claim.id, skillsUsed: ['voice-concierge'], connectorsUsed: ['deepgram'] });
     return { ok: true, claimId: claim.id, script, ...tts };
@@ -736,13 +869,8 @@ export class ClaimITAgentOrchestrator {
     draft.semanticMatches = sem.matches;
     this.state.claims.unshift(draft);
     this.persist();
-
     const enriched = await this.enrichClaim(draft);
-    this.pushAgentMessage({
-      role: 'agent', title: `Forensic Shield flagged ${claimId} (Trust Score ${enriched.forensics.trustScore}/100)`,
-      text: `Detected ${enriched.forensics.findings.length} pre-payment threats: Canva PDF metadata, hidden prompt-injection text, VAT arithmetic tampering, and split-dinner threshold avoidance.`,
-      claimId, skillsUsed: ['forensic-shield'], connectorsUsed: ['pinecone']
-    });
+    this.pushAgentMessage({ role: 'agent', title: `Forensic Shield flagged ${claimId} (${enriched.forensics.trustScore}/100)`, text: `Detected ${enriched.forensics.findings.length} pre-payment threats (Canva metadata, hidden prompt injection, VAT tamper, split-dinner smurfing).`, claimId, skillsUsed: ['forensic-shield'], connectorsUsed: ['pinecone'] });
     this.broadcast('state_updated', { reason: 'fraud_stress_test', claimId });
     return { ok: true, claim: enriched };
   }
@@ -759,7 +887,6 @@ export class ClaimITAgentOrchestrator {
     const merged = await mergeEvidencePacket(pdfLib, this.hydrateReceiptsForMerge(claim.receipts), { claimId: claim.id, claimType: claim.claimType, purpose: claim.submission?.purpose || claim.draftData?.purpose || 'Expense Claim', claimantName, costCentre: claim.costCentre, includeCoverIndex: true });
     const diskPath = this.db.savePacketPdf(claim.id, merged.pdfBytes);
     claim.mergedPacket = { filename: merged.filename, totalPages: merged.totalPages, coverPage: merged.coverPage, checksum: merged.checksum, diskPath, pageMapEntries: [...merged.pageMap.entries()] };
-    for (const l of claim.draftData?.lines ?? []) { const m = merged.pageMap.get(l.receiptId); if (m) { l.mergedPage = m.startPage; l.mergedRange = m.rangeLabel; } }
     this.persist();
     this.broadcast('state_updated', { reason: 'packet_merged', claimId: claim.id });
     return { ok: true, mergedPacket: claim.mergedPacket };
@@ -773,13 +900,11 @@ export class ClaimITAgentOrchestrator {
     return this.mergeClaimPacket(claim.claimantId, claimId);
   }
 
-  // ---- Submit & Decide + Automated Transactional Emails (Resend) + Box Archival ----
   async submitClaim(actorId, claimId, body = {}) {
     const actor = this.getActor(actorId);
     const idx = this.state.claims.findIndex(c => c.id === claimId);
     if (idx < 0) throw new Error(`Claim ${claimId} not found.`);
     const claim = this.state.claims[idx];
-
     const purpose = body.purpose ?? claim.draftData.purpose;
     const lines = body.lines ?? claim.draftData.lines;
     const ccCode = body.costCentre ?? claim.costCentre ?? actor.costCentre ?? 'ENG-PLAT';
@@ -789,12 +914,7 @@ export class ClaimITAgentOrchestrator {
 
     const quotes = new Map();
     const reimbCcy = body.reimbursementCurrency ?? claim.draftData.reimbursementCurrency ?? 'GBP';
-    lines.forEach((l, i) => {
-      if (l.currency !== reimbCcy) {
-        const q = getReferenceFxQuote(l.currency, reimbCcy, l.date || new Date().toISOString().slice(0, 10));
-        if (q) quotes.set(i, q);
-      }
-    });
+    lines.forEach((l, i) => { if (l.currency !== reimbCcy) { const q = getReferenceFxQuote(l.currency, reimbCcy, l.date || new Date().toISOString().slice(0, 10)); if (q) quotes.set(i, q); } });
     const polEval = evaluatePolicy({ claimType: claim.claimType, purpose, lines, invoiceMetadata: body.invoiceMetadata ?? claim.draftData.invoiceMetadata }, this.state.policy, { referenceDate: new Date().toISOString().slice(0, 10), claimId: claim.id, claimantId: actor.id, purchaseOrders: this.state.purchaseOrders, quotes });
     const updated = submit(claim, actor, claim.version, { claimType: claim.claimType, purpose, attestationVersion: 'ATT-2026.1', attested: true, reimbursementCurrency: reimbCcy, invoiceMetadata: body.invoiceMetadata ?? claim.draftData.invoiceMetadata, lines }, route, quotes, { policyEvaluation: polEval });
     if (body.splitFunding) updated.splitFunding = body.splitFunding;
@@ -804,22 +924,15 @@ export class ClaimITAgentOrchestrator {
     await this.pinecone.upsertClaimMemory(updated);
     const approver = this.state.personas.find(p => p.id === updated.approverId);
     const enriched = await this.enrichClaim(updated);
-
     if (approver?.email) {
       await this.dispatchEmail({
-        template: 'approver_action_required',
-        to: approver.email,
+        template: 'approver_action_required', to: approver.email,
         subject: `[Action Required] ${updated.id} · ${formatMinorUnits(updated.submission.totalMinor, updated.submission.currency)} · Trust ${enriched.forensics.trustScore}/100`,
-        text: `${actor.name} submitted ${updated.id} ("${updated.submission.purpose}") for ${formatMinorUnits(updated.submission.totalMinor, updated.submission.currency)} under Cost Centre ${updated.costCentre}.\n\nForensic Shield: ${enriched.forensics.laneLabel} (${enriched.forensics.trustScore}/100).\nExceptions: ${polEval.softExceptions.length}.\n\nReview the Evidence Packet or listen to the 20s Voice Brief in claimIT.`
+        text: `${actor.name} submitted ${updated.id} ("${updated.submission.purpose}") for ${formatMinorUnits(updated.submission.totalMinor, updated.submission.currency)} (${updated.costCentre}).`
       });
     }
     await this.workos.emitAuditEvent({ action: 'claim_submitted', actorId: actor.id, actorName: actor.name, targetId: updated.id, metadata: { totalMinor: updated.submission.totalMinor, approverId: updated.approverId } });
-
-    this.pushAgentMessage({
-      role: 'agent', title: `Submitted ${updated.id} and notified ${approver?.name || updated.approverId}`,
-      text: `Frozen as Revision R${updated.reviewRevision} (${formatMinorUnits(updated.submission.totalMinor, updated.submission.currency)}). Approval request email dispatched via Resend.`,
-      claimId: updated.id, skillsUsed: ['governance-payout'], connectorsUsed: ['resend', 'workos', 'pinecone']
-    });
+    this.pushAgentMessage({ role: 'agent', title: `Submitted ${updated.id} → notified ${approver?.name || updated.approverId}`, text: `Revision R${updated.reviewRevision} frozen (${formatMinorUnits(updated.submission.totalMinor, updated.submission.currency)}). Approval email sent via Resend.`, claimId: updated.id, skillsUsed: ['governance-payout'], connectorsUsed: ['resend', 'workos'] });
     this.broadcast('state_updated', { reason: 'claim_submitted', claimId: updated.id });
     return { ok: true, claim: enriched };
   }
@@ -829,7 +942,6 @@ export class ClaimITAgentOrchestrator {
     const idx = this.state.claims.findIndex(c => c.id === claimId);
     if (idx < 0) throw new Error(`Claim ${claimId} not found.`);
     const claim = this.state.claims[idx];
-
     const updated = decide(claim, actor, claim.version, decision, reason, { acknowledgeExceptions });
     this.state.claims[idx] = updated;
 
@@ -842,37 +954,23 @@ export class ClaimITAgentOrchestrator {
         updated.mergedPacket = { filename: merged.filename, totalPages: merged.totalPages, coverPage: merged.coverPage, checksum: merged.checksum, diskPath, pageMapEntries: [...merged.pageMap.entries()] };
       }
       const boxRes = await this.box.archiveEvidencePacket({ claimId: updated.id, filename: updated.mergedPacket?.filename ?? `claimIT-Packet-${updated.id}.pdf`, pdfBytes, metadata: { costCentre: updated.costCentre, totalMinor: updated.submission.totalMinor, currency: updated.submission.currency } });
-      if (updated.mergedPacket) {
-        updated.mergedPacket.boxFileId = boxRes.record.boxFileId;
-        updated.mergedPacket.boxLink = boxRes.record.sharedLink;
-        updated.mergedPacket.boxPath = boxRes.record.boxPath;
-      }
+      if (updated.mergedPacket) { updated.mergedPacket.boxFileId = boxRes.record.boxFileId; updated.mergedPacket.boxLink = boxRes.record.sharedLink; updated.mergedPacket.boxPath = boxRes.record.boxPath; }
     }
 
     const claimantEmail = this.state.personas.find(p => p.id === updated.claimantId)?.email ?? updated.externalGuest?.email;
     if (claimantEmail) {
       await this.dispatchEmail({
-        template: decision === 'approve' ? 'claim_approved' : 'claim_changes_requested',
-        to: claimantEmail,
-        subject: decision === 'approve' ? `[Approved] ${updated.id} queued for Finance payout` : `[Action Required] ${updated.id} returned by ${actor.name}`,
-        text: decision === 'approve'
-          ? `Good news — ${actor.name} approved ${updated.id} (${formatMinorUnits(updated.submission.totalMinor, updated.submission.currency)}). Your merged Evidence Packet has been archived to Box (${updated.mergedPacket?.boxPath || this.state.boxArchivePath}) and queued for the next payout batch.`
-          : `${actor.name} returned ${updated.id} for changes: "${reason}".`
+        template: decision === 'approve' ? 'claim_approved' : 'claim_changes_requested', to: claimantEmail,
+        subject: decision === 'approve' ? `[Approved] ${updated.id} archived to Box & queued for payout` : `[Action Required] ${updated.id} returned by ${actor.name}`,
+        text: decision === 'approve' ? `${actor.name} approved ${updated.id} (${formatMinorUnits(updated.submission.totalMinor, updated.submission.currency)}). Archived to Box (${updated.mergedPacket?.boxPath || this.state.boxArchivePath}).` : `${actor.name} requested changes: "${reason}".`
       });
     }
     await this.workos.emitAuditEvent({ action: `claim_${decision}`, actorId: actor.id, actorName: actor.name, targetId: updated.id, metadata: { decision, reviewRevision: updated.reviewRevision } });
     this.persist();
-
-    this.pushAgentMessage({
-      role: 'agent', title: decision === 'approve' ? `${updated.id} approved, filed to Box & claimant notified` : `${updated.id} returned for revision`,
-      text: decision === 'approve' ? `Merged PDF archived to Box (${updated.mergedPacket?.boxFileId}) and approval email sent via Resend.` : `Returned with note: "${reason}".`,
-      claimId: updated.id, skillsUsed: ['box-vault', 'governance-payout'], connectorsUsed: ['box', 'resend', 'workos']
-    });
     this.broadcast('state_updated', { reason: `claim_${decision}`, claimId: updated.id });
     return { ok: true, claim: await this.enrichClaim(updated) };
   }
 
-  // ---- Finance Batch + Sprite Checkpoint + Remittance Advice Emails ----
   async createFinanceBatch(actorId, { payoutCurrency = 'GBP' } = {}) {
     const actor = this.getActor(actorId);
     requirePermission(actor, 'claim:batch_export', null, { delegations: this.state.delegations });
@@ -890,12 +988,7 @@ export class ClaimITAgentOrchestrator {
       const recipientEmail = this.state.personas.find(p => p.id === u.claimantId)?.email ?? u.externalGuest?.email;
       const bankSummary = this.state.bankProfiles[u.claimantId]?.maskedSummary ?? 'Verified payout rail';
       if (recipientEmail) {
-        await this.dispatchEmail({
-          template: 'payout_remittance',
-          to: recipientEmail,
-          subject: `[Remittance Advice] ${u.payableId} · ${formatMinorUnits(u.submission.totalMinor, payoutCurrency)} scheduled`,
-          text: `Your approved claim ${u.id} has been sealed into Finance Batch ${batchId}.\nPayable Reference: ${u.payableId}\nAmount: ${formatMinorUnits(u.submission.totalMinor, payoutCurrency)}\nDestination: ${bankSummary}`
-        });
+        await this.dispatchEmail({ template: 'payout_remittance', to: recipientEmail, subject: `[Remittance Advice] ${u.payableId} · ${formatMinorUnits(u.submission.totalMinor, payoutCurrency)} scheduled`, text: `Claim ${u.id} sealed into Finance Batch ${batchId}. Payable: ${u.payableId}. Destination: ${bankSummary}.` });
       }
     }
 
@@ -903,7 +996,6 @@ export class ClaimITAgentOrchestrator {
     const boxBatch = await this.box.archiveEvidencePacket({ claimId: batchId, filename: csvExport.filename, pdfBytes: Buffer.from(csvExport.csv, 'utf8'), metadata: { batchId, checksum: csvExport.checksum } });
     const batchRecord = { ...result.batch, checkpointId: cp.checkpointId, csvChecksum: csvExport.checksum, boxFileId: boxBatch.record.boxFileId };
     this.state.batches.unshift(batchRecord);
-
     await this.workos.emitAuditEvent({ action: 'finance_batch_closed', actorId: actor.id, actorName: actor.name, targetId: batchId, metadata: { claimCount: eligible.length, totalMinor: result.batch.totalMinor, checkpointId: cp.checkpointId } });
     this.persist();
     this.broadcast('state_updated', { reason: 'batch_created', batchId });
@@ -921,7 +1013,6 @@ export class ClaimITAgentOrchestrator {
     return { filename: f.filename, contentType: 'text/csv; charset=utf-8', content: f.csv, checksum: f.checksum };
   }
 
-  // ---- Legal Holds, GDPR Art. 17 & Box Regulator Audit Room ----
   async placeHold(actorId, input) {
     const actor = this.getActor(actorId);
     const cp = await this.checkpoints.createCheckpoint({ label: `legal-hold-${input.matterId}`, triggerReason: `Sprite snapshot upon Legal Hold (${input.matterId})`, actorId: actor.id, claimsCount: this.state.claims.length, batchesCount: this.state.batches.length });
@@ -950,7 +1041,6 @@ export class ClaimITAgentOrchestrator {
     return { ok: true, ...pack, boxRoom: boxRoom.room };
   }
 
-  // ---- Omnibar Conversational Agent ----
   async handleAgentChat(actorId, rawMessage, { activeClaimId = null } = {}) {
     const actor = this.getActor(actorId);
     const text = String(rawMessage ?? '').trim();
@@ -958,54 +1048,25 @@ export class ClaimITAgentOrchestrator {
     this.pushAgentMessage({ role: 'user', actorName: actor.name, text });
 
     if (/\bbox\b.*(inbox|poll|sync|ingest|pull|receipt|import)/i.test(text) || /import.*box/i.test(text)) return this.ingestFromBox(actorId);
-    if (/sync.*policy|box.*policy/i.test(text)) {
-      const synced = await this.box.syncPolicyDocument();
-      const msg = this.pushAgentMessage({ role: 'agent', title: `Synced Policy ${synced.policyVersion} from Box`, text: `Indexed ${synced.sections.length} policy clauses from ${synced.boxPath}.`, skillsUsed: ['box-vault', 'policy-advisor'], connectorsUsed: ['box', 'pinecone'] });
-      return { ok: true, action: 'policy_synced', message: msg };
-    }
     if (/fraud|stress.?test|canva|smurf/i.test(text)) return this.createFraudStressTestClaim(actorId);
     const briefMatch = text.match(/(?:brief|speak|audio|read).+?((?:CLM|INV)-\d+)/i);
     if (briefMatch) return this.generateSpokenApprovalBrief(actorId, briefMatch[1].toUpperCase());
     const approveMatch = text.match(/\bapprove\s+(?:claim\s+)?((?:CLM|INV)-\d+)\b/i);
     if (approveMatch) return this.decideClaim(actorId, approveMatch[1].toUpperCase(), { decision: 'approve', reason: `Approved via agent command by ${actor.name}`, acknowledgeExceptions: true });
-    if (/(?:paid|spent|bought|dinner|taxi|hotel|train|flight|lunch|coffee|split).+?(?:£|€|\$|\d+)/i.test(text)) return this.processVoiceExpense(actorId, { claimId: activeClaimId, transcript: text });
+    if (/(?:paid|spent|bought).+?(?:£|€|\$|\d+)/i.test(text)) return this.processVoiceExpense(actorId, { claimId: activeClaimId, transcript: text });
 
-    const rag = await this.pinecone.queryPolicyRag(text);
-    const top = rag.citations?.[0];
-    const catMatch = text.match(/\b(lodging|hotel|meals?|dinner|transport|rail|taxi|flights?|supplies|invoice|consulting|software)\b/i);
-    let note = '';
-    if (catMatch) {
-      const norm = catMatch[1].toLowerCase().replace(/^hotel$/, 'lodging').replace(/^meals?$|dinner/, 'meals').replace(/rail|taxi/, 'transport').replace(/flights?/, 'flights').replace(/invoice/, 'consulting');
-      const g = getPolicyGuidanceForCategory(norm, this.state.policy);
-      if (g.found) note = ` Limit (${g.policyVersion}): ${g.label} cap is ${g.ceilingFormatted}, GL ${g.glAccount}.`;
-    }
-    const msg = this.pushAgentMessage({ role: 'agent', title: `Policy Guidance (${this.state.policy.policyVersion} via Pinecone)`, text: `${top ? `${top.title}: ${top.text} [${top.section}]` : 'Checked Box policy vault.'}${note}`, skillsUsed: ['policy-advisor'], connectorsUsed: ['pinecone', 'box'] });
-    return { ok: true, action: 'policy_rag', citations: rag.citations, message: msg };
+    // Default: Explain policy with Pinecone RAG + Deepgram Aura-2 audio ready!
+    return this.explainPolicyAloud(actorId, { question: text });
   }
 
-  // ---- Zero-Seat External Guest Invitations (Sends Real Magic Link + OTP Email via Resend!) ----
   async createGuestInvite(actorId, { guestName, guestEmail, eventName, costCentre = 'ENG-PLAT', maxAmountMinor = 80000, currency = 'GBP', baseUrl = '' }) {
     const actor = this.getActor(actorId);
     requirePermission(actor, 'guest:invite', null, { delegations: this.state.delegations });
-    const invite = {
-      token: `guest-${randomUUID().slice(0, 10)}`,
-      otpCode: String(Math.floor(100000 + Math.random() * 900000)),
-      guestName: String(guestName || '').trim(),
-      guestEmail: String(guestEmail || '').trim(),
-      eventName: String(eventName || 'Visiting Guest Reimbursement').trim(),
-      costCentre, sponsorId: actor.id, maxAmountMinor: Number(maxAmountMinor) || 80000, currency,
-      status: 'invited', createdAt: new Date().toISOString(), claimId: null
-    };
+    const invite = { token: `guest-${randomUUID().slice(0, 10)}`, otpCode: String(Math.floor(100000 + Math.random() * 900000)), guestName: String(guestName || '').trim(), guestEmail: String(guestEmail || '').trim(), eventName: String(eventName || 'Visiting Guest Reimbursement').trim(), costCentre, sponsorId: actor.id, maxAmountMinor: Number(maxAmountMinor) || 80000, currency, status: 'invited', createdAt: new Date().toISOString(), claimId: null };
     if (!invite.guestName || !invite.guestEmail) throw new Error('Guest name and email are required.');
     this.state.guestInvitations.unshift(invite);
-
     const portalLink = `${baseUrl || 'https://claimit-hackmas-cavrj.sprites.app'}/guest/${invite.token}`;
-    const mail = await this.dispatchEmail({
-      template: 'external_guest_invite',
-      to: invite.guestEmail,
-      subject: `[${this.state.entityName}] Submit expenses for ${invite.eventName}`,
-      text: `Hi ${invite.guestName},\n\n${actor.name} invited you to submit reimbursable expenses for "${invite.eventName}" (spend cap: ${formatMinorUnits(invite.maxAmountMinor, invite.currency)}).\n\nNo account is required. Open your private portal link and enter your 6-digit verification code:\nLink: ${portalLink}\nVerification Code (OTP): ${invite.otpCode}`
-    });
+    const mail = await this.dispatchEmail({ template: 'external_guest_invite', to: invite.guestEmail, subject: `[${this.state.entityName}] Submit expenses for ${invite.eventName}`, text: `Hi ${invite.guestName},\n\n${actor.name} invited you to submit expenses for "${invite.eventName}".\nLink: ${portalLink}\nVerification Code (OTP): ${invite.otpCode}` });
     this.persist();
     this.broadcast('state_updated', { reason: 'guest_invited' });
     return { invite, email: mail.record };
@@ -1015,24 +1076,15 @@ export class ClaimITAgentOrchestrator {
     const invite = this.state.guestInvitations.find(g => g.token === token);
     if (!invite) throw new Error('Invalid or expired guest invitation.');
     if (String(payload.otpCode).trim() !== invite.otpCode) throw new Error('Invalid 6-digit verification code.');
-
     const guestAccountId = `guest-${invite.token}`;
-    const bank = saveClaimantBankProfile(this.state.bankProfiles[guestAccountId], {
-      accountId: guestAccountId, legalName: invite.guestName, email: invite.guestEmail,
-      department: `External Guest (${invite.eventName})`, rail: payload.rail || 'sepa_iban',
-      bankName: payload.bankName || 'Guest Bank', accountHolderName: payload.accountHolderName || invite.guestName,
-      sortCode: payload.sortCode, accountNumber: payload.accountNumber, iban: payload.iban, bic: payload.bic, routingNumber: payload.routingNumber
-    }, guestAccountId);
+    const bank = saveClaimantBankProfile(this.state.bankProfiles[guestAccountId], { accountId: guestAccountId, legalName: invite.guestName, email: invite.guestEmail, department: `External Guest (${invite.eventName})`, rail: payload.rail || 'sepa_iban', bankName: payload.bankName || 'Guest Bank', accountHolderName: payload.accountHolderName || invite.guestName, sortCode: payload.sortCode, accountNumber: payload.accountNumber, iban: payload.iban, bic: payload.bic, routingNumber: payload.routingNumber }, guestAccountId);
     this.state.bankProfiles[guestAccountId] = bank;
-
     const amountMinor = parseMinorUnits(String(payload.amountDecimal || '0'), invite.currency);
     if (!amountMinor) throw new Error('Enter a valid expense amount.');
 
     const claimId = this.nextId('EXT');
     const today = new Date().toISOString().slice(0, 10);
     const receipts = [];
-
-    // Support real uploaded guest receipt PDF/photo if attached!
     if (Array.isArray(payload.files) && payload.files.length > 0) {
       for (const f of payload.files) {
         const cleanB64 = String(f.base64Data ?? '').replace(/^data:[^;]+;base64,/, '');
@@ -1041,40 +1093,19 @@ export class ClaimITAgentOrchestrator {
         const meta = await inspectUploadedFile({ filename: f.filename, mimeType, bytes });
         const rcptId = `rcpt-guest-${randomUUID().slice(0, 8)}`;
         if (bytes) this.receiptBlobs.set(rcptId, bytes);
-        receipts.push({
-          id: rcptId, filename: f.filename, mediaType: mimeType, pageCount: meta.pageCount,
-          sha256: computeDeterministicChecksum(`${claimId}:${f.filename}:${bytes?.length ?? 0}`),
-          pdfProducer: meta.pdfProducer, pdfCreator: meta.pdfCreator,
-          pages: [{ page: 1, label: 'Guest Uploaded Evidence', ocrText: meta.asciiHint || `${invite.eventName}\nGuest: ${invite.guestName}\nTotal Paid: ${invite.currency} ${(amountMinor / 100).toFixed(2)}` }]
-        });
+        receipts.push({ id: rcptId, filename: f.filename, mediaType: mimeType, pageCount: meta.pageCount, sha256: computeDeterministicChecksum(`${claimId}:${f.filename}:${bytes?.length ?? 0}`), pdfProducer: meta.pdfProducer, pdfCreator: meta.pdfCreator, pages: [{ page: 1, label: 'Guest Evidence', ocrText: meta.asciiHint || `${invite.eventName}\nTotal Paid: ${invite.currency} ${(amountMinor / 100).toFixed(2)}` }] });
       }
     } else {
       const rcptId = `rcpt-guest-${Date.now().toString(36)}`;
-      receipts.push({
-        id: rcptId, filename: payload.receiptFilename || 'Guest-Travel-Receipt.pdf', mediaType: 'application/pdf', pageCount: 1,
-        sha256: computeDeterministicChecksum(`${claimId}:${amountMinor}`), pdfProducer: 'claimIT External Guest Portal',
-        pages: [{ page: 1, label: 'Guest Receipt', ocrText: `${invite.eventName}\nGuest: ${invite.guestName}\nTotal Paid: ${invite.currency} ${(amountMinor / 100).toFixed(2)}` }]
-      });
+      receipts.push({ id: rcptId, filename: payload.receiptFilename || 'Guest-Travel-Receipt.pdf', mediaType: 'application/pdf', pageCount: 1, sha256: computeDeterministicChecksum(`${claimId}:${amountMinor}`), pdfProducer: 'claimIT External Guest Portal', pages: [{ page: 1, label: 'Guest Receipt', ocrText: `${invite.eventName}\nGuest: ${invite.guestName}\nTotal Paid: ${invite.currency} ${(amountMinor / 100).toFixed(2)}` }] });
     }
 
-    let claim = createDraft(claimId, guestAccountId, {
-      claimType: 'external_expense', costCentre: invite.costCentre,
-      purpose: `${invite.eventName} — ${payload.description || 'Travel Reimbursement'}`,
-      reimbursementCurrency: invite.currency,
-      externalGuest: { name: invite.guestName, email: invite.guestEmail, sponsorId: invite.sponsorId, token: invite.token },
-      receipts
-    });
-    const lines = [{
-      id: 'line-ext-1', merchant: payload.merchant || 'Travel Provider', description: payload.description || invite.eventName,
-      category: payload.category || 'transport', date: payload.date || today, currency: invite.currency, amountMinor,
-      receiptId: receipts[0].id, receiptPage: 1, receiptSha256: receipts[0].sha256,
-      exceptionReason: amountMinor > 15000 ? 'Pre-approved visiting speaker reimbursement.' : '', reviewed: true
-    }];
+    let claim = createDraft(claimId, guestAccountId, { claimType: 'external_expense', costCentre: invite.costCentre, purpose: `${invite.eventName} — ${payload.description || 'Travel Reimbursement'}`, reimbursementCurrency: invite.currency, externalGuest: { name: invite.guestName, email: invite.guestEmail, sponsorId: invite.sponsorId, token: invite.token }, receipts });
+    const lines = [{ id: 'line-ext-1', merchant: payload.merchant || 'Travel Provider', description: payload.description || invite.eventName, category: payload.category || 'transport', date: payload.date || today, currency: invite.currency, amountMinor, receiptId: receipts[0].id, receiptPage: 1, receiptSha256: receipts[0].sha256, exceptionReason: amountMinor > 15000 ? 'Pre-approved visiting speaker reimbursement.' : '', reviewed: true }];
     claim.draftData.lines = lines;
     const polEval = evaluatePolicy({ purpose: claim.draftData.purpose, lines }, this.state.policy, { referenceDate: today, claimId, claimantId: guestAccountId });
     claim = submit(claim, { id: guestAccountId, roles: ['external_claimant'] }, 0, { purpose: claim.draftData.purpose, attestationVersion: 'ATT-GUEST-2026.1', attested: true, reimbursementCurrency: invite.currency, lines }, { approverId: invite.sponsorId, costCentre: invite.costCentre }, new Map(), { policyEvaluation: polEval });
 
-    // Merge uploaded guest receipts into indexed PDF packet immediately
     const merged = await mergeEvidencePacket(pdfLib, this.hydrateReceiptsForMerge(receipts), { claimId, claimType: 'external_expense', purpose: claim.submission.purpose, claimantName: invite.guestName, costCentre: invite.costCentre, includeCoverIndex: true });
     const diskPath = this.db.savePacketPdf(claimId, merged.pdfBytes);
     claim.mergedPacket = { filename: merged.filename, totalPages: merged.totalPages, coverPage: merged.coverPage, checksum: merged.checksum, diskPath, pageMapEntries: [...merged.pageMap.entries()] };
@@ -1086,12 +1117,7 @@ export class ClaimITAgentOrchestrator {
 
     const sponsor = this.state.personas.find(p => p.id === invite.sponsorId);
     if (sponsor?.email) {
-      await this.dispatchEmail({
-        template: 'approver_action_required',
-        to: sponsor.email,
-        subject: `[External Guest Claim] ${claimId} from ${invite.guestName} (${formatMinorUnits(amountMinor, invite.currency)})`,
-        text: `Visiting guest ${invite.guestName} verified their 6-digit OTP and submitted ${claimId} (${formatMinorUnits(amountMinor, invite.currency)}) for "${invite.eventName}". Bank rail validated (${bank.maskedSummary}). Review in claimIT.`
-      });
+      await this.dispatchEmail({ template: 'approver_action_required', to: sponsor.email, subject: `[External Guest Claim] ${claimId} from ${invite.guestName} (${formatMinorUnits(amountMinor, invite.currency)})`, text: `Guest ${invite.guestName} submitted ${claimId} (${formatMinorUnits(amountMinor, invite.currency)}). Bank verified (${bank.maskedSummary}).` });
     }
     await this.pinecone.upsertClaimMemory(claim);
     await this.workos.emitAuditEvent({ action: 'external_guest_claim_submitted', actorId: guestAccountId, actorName: invite.guestName, targetId: claimId, metadata: { totalMinor: amountMinor } });

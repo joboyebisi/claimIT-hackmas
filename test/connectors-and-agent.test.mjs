@@ -34,6 +34,110 @@ test('SpriteConnectorGateway strips all auth headers on LIVE_GATEWAY calls (Zero
   }
 });
 
+test('Clean zero-prefilled start, File New Claim composer, Deepgram Spoken Policy Explainer & Demo Load/Reset', async () => {
+  const { server, db } = await createClaimITServer({ dbPath: ':memory:' });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  const req = async (path, { method = 'GET', actorId = 'acct-alex', body } = {}) => {
+    const res = await fetch(`${base}${path}`, {
+      method,
+      headers: { 'X-Actor-Id': actorId, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const ct = res.headers.get('content-type') || '';
+    const data = ct.includes('application/json') ? await res.json() : await res.text();
+    return { status: res.status, data };
+  };
+
+  try {
+    // 1. Fresh enterprise workspace starts completely clean (zero prefilled claims, emails, or guest invites)
+    const initial = await req('/api/state');
+    assert.equal(initial.status, 200);
+    assert.equal(initial.data.demoMode, false);
+    assert.equal(initial.data.claims.length, 0);
+    assert.equal(initial.data.emailOutbox.length, 0);
+    assert.equal(initial.data.guestInvitations.length, 0);
+
+    // 2. File New Claim (Employee Expense) with immediate submit triggers approver email via Resend
+    const filedExpense = await req('/api/claims', {
+      method: 'POST',
+      actorId: 'acct-alex',
+      body: {
+        claimType: 'expense',
+        purpose: 'London Client Summit',
+        merchant: 'The Hoxton Shoreditch',
+        category: 'lodging',
+        amountDecimal: '215.00',
+        currency: 'GBP',
+        costCentre: 'ENG-PLAT',
+        submitImmediately: true
+      }
+    });
+    assert.equal(filedExpense.status, 200);
+    assert.equal(filedExpense.data.claim.status, 'pendingApproval');
+    assert.ok(filedExpense.data.claim.id.startsWith('CLM-'));
+
+    // 3. File New Claim (Supplier Invoice with 3-Way PO) saved as draft
+    const filedInvoice = await req('/api/claims', {
+      method: 'POST',
+      actorId: 'acct-alex',
+      body: {
+        claimType: 'invoice',
+        purpose: 'Q4 Security Advisory',
+        vendorName: 'Northstar Cloud Advisory Ltd',
+        merchant: 'Northstar Cloud Advisory Ltd',
+        category: 'consulting',
+        invoiceNumber: 'INV-2026-991',
+        poNumber: 'PO-4410',
+        amountDecimal: '1250.00',
+        currency: 'GBP',
+        submitImmediately: false
+      }
+    });
+    assert.equal(filedInvoice.status, 200);
+    assert.equal(filedInvoice.data.claim.status, 'draft');
+    assert.equal(filedInvoice.data.claim.claimType, 'invoice');
+    assert.equal(filedInvoice.data.claim.draftData.invoiceMetadata.poNumber, 'PO-4410');
+
+    // 4. Deepgram Spoken Policy Explainer (Pinecone Policy RAG + Box Policy + Deepgram Aura-2 TTS)
+    const policyAudio = await req('/api/policy/explain-audio', {
+      method: 'POST',
+      actorId: 'acct-alex',
+      body: { category: 'meals', question: 'What is the client dinner and meals cap?' }
+    });
+    assert.equal(policyAudio.status, 200);
+    assert.equal(policyAudio.data.guidance.found, true);
+    assert.ok(policyAudio.data.script.includes('GBP'));
+    assert.ok(policyAudio.data.citations.length >= 1);
+
+    // 5. Load End-to-End Demo Dataset -> populates CLM-101, INV-204 & Guest Invite
+    const demoLoad = await req('/api/demo/load', { method: 'POST', actorId: 'acct-marcus' });
+    assert.equal(demoLoad.status, 200);
+    assert.equal(demoLoad.data.demoMode, true);
+    assert.equal(demoLoad.data.claimsCount, 2);
+
+    const afterDemo = await req('/api/state', { actorId: 'acct-marcus' });
+    assert.equal(afterDemo.data.claims.length, 2);
+    assert.equal(afterDemo.data.guestInvitations.length, 1);
+
+    // 6. Reset Clean Workspace -> returns cleanly to 0 claims, 0 emails, 0 guests
+    const reset = await req('/api/demo/reset', { method: 'POST', actorId: 'acct-marcus' });
+    assert.equal(reset.status, 200);
+    assert.equal(reset.data.demoMode, false);
+    assert.equal(reset.data.claimsCount, 0);
+
+    const afterReset = await req('/api/state', { actorId: 'acct-marcus' });
+    assert.equal(afterReset.data.claims.length, 0);
+    assert.equal(afterReset.data.emailOutbox.length, 0);
+    assert.equal(afterReset.data.guestInvitations.length, 0);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});
+
 test('Real PDF file upload inspects true pdf-lib metadata, merges packet & enriches via Deepgram voice', async () => {
   const { server, db } = await createClaimITServer({ dbPath: ':memory:' });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

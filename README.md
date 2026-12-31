@@ -1,88 +1,96 @@
 <div align="center">
 
-<img src="docs/claimit-sprite-logo.svg" alt="claimIT Sprite Logo" width="92" height="92" />
+<img src="docs/claimit-sprite-logo.svg" alt="claimIT Sprite Logo" width="88" height="88" />
 
 # claimIT Sprite
 
-### Drop receipts, speak context, get reimbursed — an autonomous personal & team expense agent living on a persistent Fly.io Sprite with **Zero API Keys on Disk**.
+### Enterprise, Agentic-First Expense, Invoice & Reimbursement Platform on a Persistent Fly.io Sprite with **Zero API Keys on Disk**.
 
 <p>
-  <a href="https://claimit-hackmas-cavrj.sprites.app/"><img src="https://img.shields.io/badge/Fly.io_Sprite-Live_Demo-0D6E52?style=for-the-badge&logo=flydotio&logoColor=white" alt="Live Fly.io Sprite" /></a>
-  <a href="https://claimit-hackmas.fly.dev/"><img src="https://img.shields.io/badge/Fly_Machines-Live_App-1E293B?style=for-the-badge&logo=flydotio&logoColor=white" alt="Live Fly Machines App" /></a>
+  <a href="https://claimit-hackmas-cavrj.sprites.app/"><img src="https://img.shields.io/badge/Fly.io_Sprite-Live_Demo-4F46E5?style=for-the-badge&logo=flydotio&logoColor=white" alt="Live Fly.io Sprite" /></a>
+  <a href="https://claimit-hackmas.fly.dev/"><img src="https://img.shields.io/badge/Fly_Machines-Live_App-0F172A?style=for-the-badge&logo=flydotio&logoColor=white" alt="Live Fly Machines App" /></a>
   <img src="https://img.shields.io/badge/Secrets_on_Sprite-0_Keys-059669?style=for-the-badge&logo=letsencrypt&logoColor=white" alt="Zero Secrets on Sprite" />
-  <img src="https://img.shields.io/badge/Tests-9%2F9_Passing-10B981?style=for-the-badge" alt="9/9 Tests Passing" />
+  <img src="https://img.shields.io/badge/Built_For-Fly.io_Hack--mas-6D28D9?style=for-the-badge" alt="Fly.io Hack-mas" />
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Box-OAuth_Connector-1D4ED8?style=flat-square&logo=box&logoColor=white" alt="Box" />
-  <img src="https://img.shields.io/badge/Deepgram-Nova--3_%26_Aura--2-13EF93?style=flat-square&logo=deepgram&logoColor=black" alt="Deepgram" />
-  <img src="https://img.shields.io/badge/Pinecone-Semantic_Memory-0F172A?style=flat-square&logo=pinecone&logoColor=white" alt="Pinecone" />
-  <img src="https://img.shields.io/badge/WorkOS-Routing_%26_Audit-6363F1?style=flat-square&logo=workos&logoColor=white" alt="WorkOS" />
+  <img src="https://img.shields.io/badge/Box-OAuth_Document_Vault-2563EB?style=flat-square&logo=box&logoColor=white" alt="Box" />
+  <img src="https://img.shields.io/badge/Deepgram-Nova--3_%26_Aura--2_Policy_Voice-0D9488?style=flat-square&logo=deepgram&logoColor=white" alt="Deepgram" />
+  <img src="https://img.shields.io/badge/Pinecone-Policy_RAG_%26_Fraud_Graph-0F172A?style=flat-square&logo=pinecone&logoColor=white" alt="Pinecone" />
+  <img src="https://img.shields.io/badge/Resend-Lifecycle_Emails-111827?style=flat-square&logo=resend&logoColor=white" alt="Resend" />
+  <img src="https://img.shields.io/badge/WorkOS-RBAC_%26_Audit_Trail-6366F1?style=flat-square&logo=workos&logoColor=white" alt="WorkOS" />
 </p>
 
 </div>
 
 ---
 
-## 🌐 Live Links
+## Live Links
 
 | Surface | URL |
 | --- | --- |
-| ⚡ **Live Fly.io Sprite (Hack-mas Primary)** | **[https://claimit-hackmas-cavrj.sprites.app/](https://claimit-hackmas-cavrj.sprites.app/)** |
-| 🎟️ **Zero-Seat External Guest Portal** | **[https://claimit-hackmas-cavrj.sprites.app/guest/guest-demo-hackmas](https://claimit-hackmas-cavrj.sprites.app/guest/guest-demo-hackmas)** *(OTP: `482916`)* |
-| 🚀 **Fly.io Machines App** | **[https://claimit-hackmas.fly.dev/](https://claimit-hackmas.fly.dev/)** |
-| 🩺 **Live Sprite Health & Zero-Secret Proof** | **[https://claimit-hackmas-cavrj.sprites.app/api/health](https://claimit-hackmas-cavrj.sprites.app/api/health)** |
+| **Live Fly.io Sprite (Hack-mas Primary)** | **[https://claimit-hackmas-cavrj.sprites.app/](https://claimit-hackmas-cavrj.sprites.app/)** |
+| **Fly.io Machines App** | **[https://claimit-hackmas.fly.dev/](https://claimit-hackmas.fly.dev/)** |
+| **Live Sprite Health & Zero-Secret Proof** | **[https://claimit-hackmas-cavrj.sprites.app/api/health](https://claimit-hackmas-cavrj.sprites.app/api/health)** |
+
+> **Clean-Start Workspace & 1-Click End-to-End Demo**: Fresh deployments start cleanly with **0 prefilled claims, 0 emails, and 0 guest invites**. Click **+ File New Claim** to file immediately, or click **Load Demo Data** in the top bar anytime to populate `CLM-101` (60/40 grant-split expense), `INV-204` (3-way PO supplier invoice), and a live **External Guest Portal** link (`/guest/guest-demo-hackmas`, OTP `482916`), then **Reset Clean Workspace** when done.
 
 ---
 
-## ✨ Simple, Calm, Agentic-First Experience
+## End-to-End Enterprise User Journey
 
-Built from scratch for **Fly.io Hack-mas**, **claimIT Sprite** strips away cluttered legacy expense forms in favor of a calm, 3-step journey powered by **modular Agent Skills** and **zero-secret Fly.io Sprites Connectors**:
+Built from scratch for **Fly.io Hack-mas**, **claimIT Sprite** combines a clean, modern enterprise design system (`Plus Jakarta Sans` + `Inter` tabular numerals + `IBM Plex Mono`) with **modular Agent Skills** and **zero-secret Fly.io Sprites Connectors**:
 
-1. **📄 Drop Real Receipts or Pull from Box**: Drag-and-drop real `.pdf`, `.jpg`, or `.png` receipts directly onto the canvas — or click **Import from Box** (`/ClaimIT/Inbox`). The Sprite inspects real PDF metadata via `pdf-lib` (catching Canva/Photoshop edits!), runs a 6-signal **Pre-Payment Forensic Shield**, and merges everything into one Cover-Indexed **Evidence Packet PDF** stored on the Sprite's persistent NVMe disk.
-2. **🎙️ Speak Along the Journey (Deepgram)**: Tap the mic at any step to narrate trip context onto your uploaded receipts (*"Split this 60% UKRI grant and 40% engineering, dinner with 3 clients"*), dictate a brand-new expense hands-free (**Nova-3**), or play a **20-second Spoken Approval Brief** (**Aura-2**) before approving.
-3. **📦 Auto-File to Box & Pay Out Safely**: Approved Evidence Packets file automatically back into **Box** (`/ClaimIT/Approved/YYYY-MM/`), **WorkOS** enforces Separation of Duties (`claimant ≠ approver`), and sealing a Finance payout batch triggers an automatic **Fly.io Sprite Whole-Disk Checkpoint** before exporting **UK BACS**, **SEPA ISO 20022 `pain.001` XML**, or formula-safe **ERP CSV**.
+1. **+ File New Claim (Guided Composer or Drag-and-Drop)**: File an **Employee Expense** or **Supplier Invoice (3-Way PO)** via the guided modal, drop real `.pdf`, `.jpg`, or `.png` receipts directly onto the canvas, or click **Import from Box** (`/ClaimIT/Inbox`). The Sprite inspects real PDF metadata via `pdf-lib` (detecting synthetic editors like Canva/Photoshop), runs a **6-signal Pre-Payment Forensic Shield**, and merges everything into a Cover-Indexed **Evidence Packet PDF** persisted on the Sprite's NVMe disk.
+2. **Spoken Policy Advisor & Voice Copilot (Deepgram + Pinecone + Box)**: Click **Explain Policy Aloud** on the Overview, inside the **+ File New Claim** composer, next to soft policy exceptions, or ask the Voice Copilot. **Pinecone Policy RAG** retrieves the exact clause from the policy synced from **Box**, and **Deepgram Aura-2** speaks it aloud in plain English — while **Deepgram Nova-3** transcribes spoken trip context and 60/40 grant splits onto uploaded receipts.
+3. **Enterprise Governance, Resend Emails & Box Vault**:
+   - **Organization Setup & RBAC**: Configure legal entity, statutory tax retention (`UK HMRC 6+1 yr`, `US IRS 7 yr`, `EU VAT 10 yr`), cost centres with primary/backup approvers, OOO delegations, and onboard employees with automated welcome emails via **Resend**.
+   - **Approvals & Box Archival**: **WorkOS** enforces Separation of Duties (`claimant ≠ approver`). Approved Evidence Packet PDFs auto-archive to **Box** (`/ClaimIT/Approved/YYYY-MM/`) while **Resend** delivers instant approval notices and overdue SLA nudges.
+   - **Finance Payouts, BEC Shield & Sprite Checkpoints**: Bank-detail changes trigger a mandatory **BEC Fraud Alert** email and Finance verification hold. Sealing a payout batch creates an automatic **Fly.io Sprite Whole-Disk Checkpoint** before exporting **UK BACS**, **SEPA ISO 20022 `pain.001` XML**, or formula-safe **ERP CSV** and sending Remittance Advice emails.
+   - **Compliance & Zero-Seat External Guests**: Place Legal Holds (blocking GDPR Art. 17 erasure), export a time-limited **Box Regulator Audit Room**, or invite non-employee speakers/contractors to a zero-seat OTP-verified reimbursement portal.
 
 ---
 
-## 🔌 Where Each Fly.io Sprites Connector Fits
+## Where Each Fly.io Sprites Connector Fits
 
-All connectors are discovered via `sprite-env connectors find <provider>` and routed through Fly.io's gateway with **all `Authorization` headers stripped on the Sprite** — zero credentials ever touch disk.
+All connectors are discovered via `sprite-env connectors find <provider>` and called through Fly.io's gateway with **all `Authorization` / API key headers stripped on the Sprite** — zero credentials ever touch disk.
 
 ```mermaid
 flowchart LR
-  DROP["📄 Drag-and-Drop PDFs/Photos\nor 📦 Box /ClaimIT/Inbox"] --> SPRITE["⚡ Fly.io Sprite Agent\n(Node 22 · SQLite WAL · pdf-lib ·\n6 Modular Agent Skills · Checkpoints)"]
-  VOICE["🎙️ Deepgram Voice\n(Nova-3 Context & Aura-2 Briefs)"] <--> SPRITE
-  SPRITE <--> PINE["🧠 Pinecone Connector\n(Semantic Fraud Graph ·\nPolicy RAG · GL Memory)"]
-  SPRITE --> WOS["🪪 WorkOS Connector\n(Org-Chart Routing &\nAudit Trail)"]
-  SPRITE --> BOXOUT["📦 Box Connector\n(Auto-Filed Merged PDFs &\nRegulator Audit Rooms)"]
+  IN["+ File New Claim · Drop PDFs/Photos\nor Box /ClaimIT/Inbox"] --> SPRITE["Fly.io Sprite Agent\n(Node 22 · SQLite WAL · pdf-lib ·\n6 Modular Agent Skills · Checkpoints)"]
+  DG["Deepgram Connector\n(Aura-2 Spoken Policy &\nNova-3 Voice Context)"] <--> SPRITE
+  SPRITE <--> PINE["Pinecone Connector\n(Policy RAG · Fraud Graph ·\nMerchant GL Memory)"]
+  SPRITE --> RESEND["Resend Connector\n(Onboarding · Approvals ·\nSLA · BEC · Remittance · OTP)"]
+  SPRITE --> WOS["WorkOS Connector\n(RBAC Routing &\nAudit Trail)"]
+  SPRITE --> BOXOUT["Box Connector\n(Auto-Filed Merged PDFs &\nRegulator Audit Rooms)"]
 ```
 
-| Connector | Role in the User Journey |
+| Connector | Role in the Enterprise Journey |
 | --- | --- |
-| 📦 **Box** *(OAuth)* | **Start & Finish of every claim**: Import dropped receipts from `/ClaimIT/Inbox`, ground policy rules in `/ClaimIT/Policies`, and auto-file approved Cover-Indexed Evidence Packet PDFs to `/ClaimIT/Approved/YYYY-MM/`. |
-| 🎙️ **Deepgram** | **Voice along the journey**: Attach spoken context & grant splits to uploaded receipts (`POST /v1/listen?model=nova-3`) and listen to 20s Executive Approval Briefs (`POST /v1/speak?model=aura-2-thalia-en`). |
-| 🧠 **Pinecone** | **Smart memory & fraud shield**: Remembers how you code recurring merchants/splits, answers policy questions with citations, and detects semantic near-duplicate receipts across employees. |
-| 🪪 **WorkOS** | **Invisible governance**: Routes claims to an independent approver (Separation of Duties) and logs tamper-evident compliance events. |
-| ✨ **Google Gemini** *(Optional)* | Optional multimodal vision extraction through the Fly.io Gateway when connected; otherwise runs our fast local `pdf-lib` metadata & receipt parser with zero latency. |
+| **Box** *(OAuth)* | Receipt dropzone (`/ClaimIT/Inbox`), authoritative policy sync (`/ClaimIT/Policies`), automated post-approval Evidence Packet archival (`/ClaimIT/Approved/YYYY-MM/`), and Regulator Audit Rooms. |
+| **Deepgram** | **Spoken Policy Advisor** (`POST /v1/speak?model=aura-2-thalia-en`) explaining caps, receipts, and soft exceptions aloud, plus **Nova-3** (`POST /v1/listen`) voice narration & Executive Approval Briefs. |
+| **Pinecone** | Semantic **Policy RAG** with citations, recurring merchant GL/split memory, and cross-employee near-duplicate receipt fraud detection. |
+| **Resend** | Enterprise transactional emails for employee onboarding, approver action alerts, overdue SLA nudges, claim approvals, payout remittance advice, BEC fraud alerts, and external guest OTP links. |
+| **WorkOS** | Role-based access control (RBAC), Separation of Duties routing, and tamper-evident enterprise audit logs. |
+| **Google Gemini** *(Optional)* | Optional multimodal receipt extraction via Fly.io Gateway when connected; seamlessly falls back to fast local `pdf-lib` metadata & receipt extraction. |
 
 ---
 
-## 🛠️ Modular Agent Skills (`src/agent/skills.mjs`)
+## Modular Agent Skills (`src/agent/skills.mjs`)
 
-- `receipt-intake` — Real PDF/image upload inspection (`pdf-lib`), line extraction & Cover-Indexed packet merging
-- `box-vault` — Box dropzone ingestion, policy sync & automated post-approval archival
-- `voice-concierge` — Deepgram Nova-3 voice-to-draft enrichment & Aura-2 spoken approval briefs
-- `forensic-shield` — 6-signal pre-payment fraud scoring (real PDF producer check, prompt injection guard, VAT math tamper, split-threshold smurfing, exact & Pinecone semantic duplicates)
+- `receipt-intake` — Guided claim filing, real PDF/image upload inspection (`pdf-lib`), line extraction & Cover-Indexed packet merging
+- `box-vault` — Box dropzone ingestion, policy sync, post-approval archival & Regulator Audit Rooms
+- `voice-concierge` — Deepgram Aura-2 Spoken Policy Explainer, Nova-3 voice-to-draft enrichment & 20s Executive Approval Briefs
+- `forensic-shield` — 6-signal pre-payment fraud scoring (real PDF creator/producer check, prompt injection guard, VAT math tamper, split-threshold smurfing, exact & Pinecone semantic duplicates)
 - `policy-advisor` — Pinecone Policy RAG with Box citations & merchant GL/split suggestions
-- `governance-payout` — WorkOS Separation of Duties, Sprite Whole-Disk Checkpoints, BACS / SEPA XML / ERP CSV & Zero-Seat External Guest Portal
+- `governance-payout` — Enterprise setup, RBAC & delegations, Resend lifecycle emails, BEC fraud holds, Sprite Whole-Disk Checkpoints, BACS/SEPA/CSV & Zero-Seat External Guest Portal
 
 ---
 
-## ⚡ Quickstart & Deploy on Fly.io Sprites
+## Quickstart & Deploy on Fly.io Sprites
 
 ```bash
-# Local development (Node 22.5+, built-in node:sqlite, only 1 dep: pdf-lib)
+# Local development (Node 22.5+, built-in node:sqlite, only 1 runtime dep: pdf-lib)
 git clone https://github.com/joboyebisi/claimIT-hackmas.git
 cd claimIT-hackmas
 npm install
@@ -98,4 +106,4 @@ fly sprites exec -- bash -c "git clone https://github.com/joboyebisi/claimIT-hac
 fly sprites config update --url-auth public
 ```
 
-Open **Sprite & Connectors** inside the app to click **Connect in Fly.io ↗** for **Box**, **Deepgram**, **Pinecone**, or **Gemini** — each connected service automatically upgrades from `SANDBOX` to **`LIVE GATEWAY`** with zero keys on the Sprite.
+Open **Integrations & Sprite** inside the app to click **Connect in Fly.io** for **Box**, **Resend**, **Deepgram**, **Pinecone**, or **Gemini** — each connected service automatically upgrades from `SANDBOX` to **`LIVE GATEWAY`** with zero secrets on the Sprite.
