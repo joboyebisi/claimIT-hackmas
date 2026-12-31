@@ -213,4 +213,21 @@ export class SpriteConnectorGateway {
     });
     return { ok: true, mode: 'SANDBOX_SIM', statusCode: 200, data, trace };
   }
+
+  async testConnection(providerId) {
+    await this.discover(providerId);
+    const probes = {
+      box: { method: 'GET', path: '/2.0/users/me', summary: 'Box connector health probe (/2.0/users/me)' },
+      resend: { method: 'GET', path: '/domains', summary: 'Resend connector health probe (/domains)' },
+      deepgram: { method: 'GET', path: '/v1/projects', summary: 'Deepgram connector health probe (/v1/projects)' },
+      pinecone: { method: 'GET', path: '/indexes', summary: 'Pinecone connector health probe (/indexes)' },
+      workos: { method: 'GET', path: '/organizations', summary: 'WorkOS connector health probe (/organizations)' },
+      gemini: { method: 'GET', path: '/v1beta/models', summary: 'Gemini connector health probe (/v1beta/models)' }
+    };
+    const probe = probes[providerId];
+    if (!probe) throw new Error(`Unknown connector: ${providerId}`);
+    const res = await this.call(providerId, probe, () => ({ provider: providerId, sandboxReady: true, message: 'Connect in Fly.io Dashboard to upgrade to LIVE_GATEWAY.' }));
+    const status = this.statusCache.get(providerId);
+    return { ok: res.ok, providerId, mode: res.mode, statusCode: res.statusCode, setupUrl: status?.setupUrl, secretsOnSprite: 0, trace: res.trace };
+  }
 }

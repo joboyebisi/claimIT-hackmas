@@ -38,7 +38,9 @@ function sendJson(res, status, data) {
 }
 
 const STATIC_ASSETS = new Map([
-  ['/', ['public/index.html', 'text/html; charset=utf-8']],
+  ['/', ['public/landing.html', 'text/html; charset=utf-8']],
+  ['/landing', ['public/landing.html', 'text/html; charset=utf-8']],
+  ['/app', ['public/index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['public/index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['public/style.css', 'text/css; charset=utf-8']],
   ['/app.mjs', ['public/app.mjs', 'text/javascript; charset=utf-8']],
@@ -128,6 +130,17 @@ export async function createClaimITServer({ dbPath } = {}) {
       if (method === 'GET' && path === '/api/connectors') {
         await orchestrator.gateway.discoverAll();
         sendJson(res, 200, { runningOnSprite: orchestrator.gateway.runningOnSprite, secretsOnSprite: 0, connectors: orchestrator.gateway.getStatusSnapshot(), traces: orchestrator.gateway.getRecentTraces(30) });
+        return;
+      }
+      if (method === 'POST' && path === '/api/connectors/refresh') {
+        await orchestrator.gateway.discoverAll();
+        broadcast('state_updated', { reason: 'connectors_refreshed' });
+        sendJson(res, 200, { ok: true, runningOnSprite: orchestrator.gateway.runningOnSprite, secretsOnSprite: 0, connectors: orchestrator.gateway.getStatusSnapshot() });
+        return;
+      }
+      const connTestMatch = path.match(/^\/api\/connectors\/([^/]+)\/test$/);
+      if (method === 'POST' && connTestMatch) {
+        sendJson(res, 200, await orchestrator.gateway.testConnection(decodeURIComponent(connTestMatch[1])));
         return;
       }
 

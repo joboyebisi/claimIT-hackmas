@@ -84,7 +84,7 @@ export function renderEmployeeOnboardHtml(invite, user = null, entityName = 'cla
       <div class="card">
         <h2>Onboarding Complete</h2>
         <p style="margin:0 0 8px">Your employee profile, reimbursement address, and payout bank rail are active for <strong>${esc(entityName)}</strong>.</p>
-        <a href="/?actorId=${esc(invite.userId)}" class="btn-link">Open Workspace &rarr;</a>
+        <a href="/app?actorId=${esc(invite.userId)}" class="btn-link">Open Workspace &rarr;</a>
       </div>
     ` : `
       <form id="onboard-form" class="card">
@@ -163,7 +163,7 @@ export function renderEmployeeOnboardHtml(invite, user = null, entityName = 'cla
           const data = await res.json();
           if (res.ok) {
             box.className = 'msg ok';
-            box.innerHTML = '<strong>Profile Activated.</strong> Address saved and payout rail <strong>' + data.bankProfile.maskedSummary + '</strong> registered.<br><a href="/?actorId=' + encodeURIComponent(data.user.id) + '" class="btn-link">Open My Workspace &rarr;</a>';
+            box.innerHTML = '<strong>Profile Activated.</strong> Address saved and payout rail <strong>' + data.bankProfile.maskedSummary + '</strong> registered.<br><a href="/app?actorId=' + encodeURIComponent(data.user.id) + '" class="btn-link">Open My Workspace &rarr;</a>';
           } else {
             box.className = 'msg err';
             box.textContent = data.error || 'Onboarding failed.';

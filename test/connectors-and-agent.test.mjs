@@ -62,7 +62,20 @@ test('True zero-dummy-data first-run, Enterprise Org Bootstrap, Bulk RBAC Onboar
     assert.equal(initial.data.emailOutbox.length, 0);
     assert.equal(initial.data.guestInvitations.length, 0);
 
-    // 2. Verify self-hosted PDF.js viewer assets are served cleanly (zero CDN)
+    // 2. Verify Landing Page (/), Workspace (/app), Connector Refresh/Test & PDF.js assets
+    const landingHtml = await (await fetch(`${base}/`)).text();
+    assert.ok(landingHtml.includes('Expense claims without Adobe Acrobat'));
+    const appHtml = await (await fetch(`${base}/app`)).text();
+    assert.ok(appHtml.includes('Agentic Claim Studio'));
+
+    const connRefresh = await req('/api/connectors/refresh', { method: 'POST' });
+    assert.equal(connRefresh.status, 200);
+    assert.equal(connRefresh.data.secretsOnSprite, 0);
+
+    const connTest = await req('/api/connectors/box/test', { method: 'POST' });
+    assert.equal(connTest.status, 200);
+    assert.equal(connTest.data.secretsOnSprite, 0);
+
     const pdfViewerJs = await fetch(`${base}/pdf-viewer.mjs`);
     assert.equal(pdfViewerJs.status, 200);
     const pdfjsLib = await fetch(`${base}/vendor/pdfjs/pdf.min.mjs`);

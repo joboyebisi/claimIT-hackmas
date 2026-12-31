@@ -88,7 +88,7 @@ export function renderGuestPortalHtml(invite, existingClaim = null, entityName =
         <h2>Payout Status Tracker</h2>
         <p style="margin:0 0 8px">Your reimbursement request <strong>${esc(existingClaim.id)}</strong> has been received and routed to your sponsor for approval.</p>
         <p class="sub">Current stage: <strong>${esc(existingClaim.status)}</strong> · Payable reference: <span class="mono">${esc(existingClaim.payableId)}</span></p>
-        <p style="margin-top:16px"><a href="/api/claims/${esc(existingClaim.id)}/packet.pdf" target="_blank" style="color:#0F5132;font-weight:600;font-size:13px;margin-right:16px">Download Merged Evidence PDF &nearr;</a><a href="/" style="color:#111827;font-weight:600;font-size:13px">Return to Workspace</a></p>
+        <p style="margin-top:16px"><a href="/api/claims/${esc(existingClaim.id)}/packet.pdf" target="_blank" style="color:#0F5132;font-weight:600;font-size:13px;margin-right:16px">Download Merged Evidence PDF &nearr;</a><a href="/app" style="color:#111827;font-weight:600;font-size:13px">Return to Workspace</a></p>
       </div>
     ` : `
       <form id="guest-form" class="card">

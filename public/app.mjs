@@ -1554,11 +1554,21 @@ function renderSetupView() {
 }
 
 function renderConnectorsView() {
+  const liveCount = (state.connectors || []).filter(c => c.mode === 'LIVE_GATEWAY').length;
   return `
     <div class="page-head">
-      <div><h1>Fly.io Sprite &amp; Zero-Secret Connectors</h1><p class="sub">Persistent microVM <span class="mono">${esc(state.spriteId)}</span> (${state.runningOnSprite ? 'Live Fly.io Sprite' : 'Local Preview'}) · SQLite WAL + NVMe Merged PDFs · <strong>0 API keys on compute</strong>.</p></div>
-      <div class="page-actions"><button type="button" id="btn-checkpoint" class="btn btn-brand">${SVG.camera} Create Sprite Checkpoint</button></div>
+      <div><h1>Fly.io Sprite &amp; Zero-Secret Connectors</h1><p class="sub">Persistent microVM <span class="mono">${esc(state.spriteId)}</span> (${state.runningOnSprite ? 'Live Fly.io Sprite' : 'Local Preview'}) · <strong>${liveCount}/${(state.connectors || []).length} Live</strong> · <strong>0 API keys on compute</strong>.</p></div>
+      <div class="page-actions">
+        <button type="button" id="btn-refresh-connectors" class="btn btn-soft">${SVG.check} Refresh Live Status</button>
+        <button type="button" id="btn-checkpoint" class="btn btn-brand">${SVG.camera} Create Sprite Checkpoint</button>
+      </div>
     </div>
+
+    <div class="notice-strip ok" style="margin-bottom:16px">
+      <strong>How to connect Box, Resend, Deepgram, Pinecone &amp; Gemini (Zero Keys on Disk):</strong>
+      Click <strong>Connect in Fly.io &nearr;</strong> on any card below, authorize or paste your key in the Fly.io Dashboard (ensuring <span class="mono">${esc(state.spriteId)}</span> is selected), then return here and click <strong>Refresh Live Status</strong> — the connector upgrades instantly from Sandbox to <strong>Live Gateway</strong>.
+    </div>
+
     <div class="grid-3">
       ${(state.connectors || []).map(c => `
         <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px">
@@ -1567,9 +1577,9 @@ function renderConnectorsView() {
             <div class="muted" style="margin-top:2px;font-size:11.5px">${esc(c.category)} · ${esc(c.authKind || 'Gateway')}</div>
             <p class="muted" style="margin-top:8px">${esc(c.role)}</p>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--line)">
-            <span class="mono muted" style="font-size:11px">0 keys on disk</span>
-            ${c.mode !== 'LIVE_GATEWAY' && c.setupUrl ? `<a class="btn btn-secondary btn-xs" href="${esc(c.setupUrl)}" target="_blank" rel="noopener">Connect ${SVG.external}</a>` : `<span class="badge ok">${SVG.check} Live</span>`}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding-top:10px;border-top:1px solid var(--line);flex-wrap:wrap">
+            <button type="button" class="btn btn-secondary btn-xs" data-test-connector="${esc(c.id)}">Test Probe</button>
+            ${c.mode !== 'LIVE_GATEWAY' && c.setupUrl ? `<a class="btn btn-brand btn-xs" href="${esc(c.setupUrl)}" target="_blank" rel="noopener">Connect in Fly.io ${SVG.external}</a>` : `<span class="badge ok">${SVG.check} Live Gateway</span>`}
           </div>
         </div>
       `).join('')}
@@ -1883,6 +1893,19 @@ document.addEventListener('click', async (e) => {
     const targetId = state.personas[0]?.id;
     try { const res = await api('/api/legal/gdpr-pseudonymize', { method: 'POST', body: { targetAccountId: targetId } }); showToast(`Pseudonymised as ${res.pseudoId}.`); await refreshState(); }
     catch (err) { showToast(err.message, true); }
+  } else if (e.target.closest('#btn-refresh-connectors')) {
+    try {
+      const res = await api('/api/connectors/refresh', { method: 'POST' });
+      const live = (res.connectors || []).filter(c => c.mode === 'LIVE_GATEWAY').length;
+      showToast(`Connector discovery refreshed: ${live}/${res.connectors.length} Live Gateway.`);
+      await refreshState();
+    } catch (err) { showToast(err.message, true); }
+  } else if (e.target.dataset.testConnector) {
+    try {
+      const res = await api(`/api/connectors/${encodeURIComponent(e.target.dataset.testConnector)}/test`, { method: 'POST' });
+      showToast(`${res.providerId.toUpperCase()} probe: HTTP ${res.statusCode} · ${res.mode} · 0 secrets on Sprite.`);
+      await refreshState();
+    } catch (err) { showToast(err.message, true); }
   } else if (e.target.closest('#btn-checkpoint')) {
     try { const res = await api('/api/checkpoints', { method: 'POST', body: { label: 'manual-checkpoint' } }); showToast(`Sprite Checkpoint ${res.checkpoint.checkpointId} captured.`); await refreshState(); }
     catch (err) { showToast(err.message, true); }
