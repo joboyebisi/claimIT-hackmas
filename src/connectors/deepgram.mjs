@@ -14,6 +14,19 @@ export class DeepgramConnector {
    */
   async transcribeAudio({ audioBuffer = null, mimeType = 'audio/webm', fallbackTranscript = '' } = {}) {
     const hasAudio = Buffer.isBuffer(audioBuffer) && audioBuffer.length > 0;
+    const cleanFallback = String(fallbackTranscript ?? '').trim();
+    // If the user supplied a typed transcript with no binary audio, preserve their exact words without transcribing a sample file
+    if (!hasAudio && cleanFallback) {
+      return {
+        ok: true,
+        mode: this.gateway.statusCache.get('deepgram')?.mode || 'SANDBOX_SIM',
+        model: 'nova-3',
+        transcript: cleanFallback,
+        confidence: 1.0,
+        trace: null
+      };
+    }
+
     const res = await this.gateway.call(
       'deepgram',
       {
