@@ -44,13 +44,27 @@ function cosineSim(a, b) {
 export class PineconeConnector {
   constructor(gateway) {
     this.gateway = gateway;
-    this.indexHost = process.env.PINECONE_INDEX_HOST || '';
+    this.indexName = process.env.PINECONE_INDEX_NAME || '';
+    this.indexDiscovered = false;
     this.localNamespaces = {
       receipts: [],
       policies: [],
       vendors: []
     };
     this.seedPolicyAndVendorMemory();
+  }
+
+  async ensureIndexName() {
+    if (this.indexDiscovered) return this.indexName;
+    this.indexDiscovered = true;
+    const res = await this.gateway.call(
+      'pinecone',
+      { method: 'GET', path: '/indexes', summary: 'Discover Pinecone indexes via Fly.io Gateway (GET /indexes)' },
+      async () => ({ indexes: [] })
+    );
+    const first = (res.data?.indexes || [])[0];
+    if (first?.name) this.indexName = first.name;
+    return this.indexName;
   }
 
   seedPolicyAndVendorMemory() {
@@ -125,15 +139,15 @@ export class PineconeConnector {
     });
 
     if (vectors.length === 0) return { ok: true, upsertedCount: 0 };
-
+    const idxName = await this.ensureIndexName();
     const res = await this.gateway.call(
       'pinecone',
       {
-        method: 'POST',
-        path: '/vectors/upsert',
+        method: idxName ? 'POST' : 'GET',
+        path: idxName ? `/indexes/${encodeURIComponent(idxName)}/vectors/upsert` : '/indexes',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ namespace: 'receipts', vectors }),
-        summary: `Upsert ${vectors.length} receipt vector(s) for ${claim.id} into Pinecone`
+        body: idxName ? JSON.stringify({ namespace: 'receipts', vectors }) : undefined,
+        summary: idxName ? `Upsert ${vectors.length} receipt vector(s) into Pinecone index "${idxName}"` : `Pinecone index check for ${claim.id} (create an index in app.pinecone.io for persistent cloud vectors)`
       },
       async () => {
         for (const v of vectors) {
@@ -163,32 +177,28 @@ export class PineconeConnector {
       .map(l => `${l.merchant || ''} ${l.description || ''} ${l.category || ''} ${l.date || ''} ${l.amountMinor || 0}`)
       .join(' ');
     const queryVec = localEmbed(queryText);
+    const localSearch = () => this.localNamespaces.receipts
+      .filter(v => v.metadata.claimId !== claim.id)
+      .map(v => ({ id: v.id, score: cosineSim(queryVec, v.values), metadata: v.metadata }))
+      .filter(m => m.score >= 0.72)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
 
+    const idxName = await this.ensureIndexName();
     const res = await this.gateway.call(
       'pinecone',
       {
-        method: 'POST',
-        path: '/query',
+        method: idxName ? 'POST' : 'GET',
+        path: idxName ? `/indexes/${encodeURIComponent(idxName)}/query` : '/indexes',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ namespace: 'receipts', vector: queryVec, topK: 5, includeMetadata: true }),
+        body: idxName ? JSON.stringify({ namespace: 'receipts', vector: queryVec, topK: 5, includeMetadata: true }) : undefined,
         summary: `Query Pinecone semantic fraud graph for ${claim.id}`
       },
-      async () => {
-        const scored = this.localNamespaces.receipts
-          .filter(v => v.metadata.claimId !== claim.id)
-          .map(v => ({
-            id: v.id,
-            score: cosineSim(queryVec, v.values),
-            metadata: v.metadata
-          }))
-          .filter(m => m.score >= 0.72)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 5);
-        return { matches: scored };
-      }
+      async () => ({ matches: localSearch() })
     );
 
-    const matches = (res.data?.matches ?? []).map(m => ({
+    const rawMatches = Array.isArray(res.data?.matches) && res.data.matches.length ? res.data.matches : localSearch();
+    const matches = rawMatches.map(m => ({
       id: m.id,
       score: Number(m.score ?? 0),
       claimId: m.metadata?.claimId,
@@ -202,28 +212,29 @@ export class PineconeConnector {
 
   async queryPolicyRag(question) {
     const qVec = localEmbed(question);
+    const localPolicy = () => this.localNamespaces.policies
+      .map(v => ({ id: v.id, score: cosineSim(qVec, v.values), metadata: v.metadata }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+
+    const idxName = await this.ensureIndexName();
     const res = await this.gateway.call(
       'pinecone',
       {
-        method: 'POST',
-        path: '/query',
+        method: idxName ? 'POST' : 'GET',
+        path: idxName ? `/indexes/${encodeURIComponent(idxName)}/query` : '/indexes',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ namespace: 'policies', vector: qVec, topK: 3, includeMetadata: true }),
+        body: idxName ? JSON.stringify({ namespace: 'policies', vector: qVec, topK: 3, includeMetadata: true }) : undefined,
         summary: `Policy RAG query in Pinecone: "${String(question).slice(0, 48)}"`
       },
-      async () => {
-        const scored = this.localNamespaces.policies
-          .map(v => ({ id: v.id, score: cosineSim(qVec, v.values), metadata: v.metadata }))
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 3);
-        return { matches: scored };
-      }
+      async () => ({ matches: localPolicy() })
     );
 
+    const hits = Array.isArray(res.data?.matches) && res.data.matches.length ? res.data.matches : localPolicy();
     return {
       ok: true,
       mode: res.mode,
-      citations: (res.data?.matches ?? []).map(m => ({
+      citations: hits.map(m => ({
         score: Number(m.score ?? 0),
         section: m.metadata?.section ?? '#general',
         title: m.metadata?.title ?? 'Policy Clause',

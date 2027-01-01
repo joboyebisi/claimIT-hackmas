@@ -34,7 +34,7 @@ function buildCleanWorkspaceState() {
     demoMode: false,
     entityId: 'ENT-01',
     entityName: '',
-    fromEmail: 'expenses@onboarding.resend.dev',
+    fromEmail: 'claimIT Finance <onboarding@resend.dev>',
     baseCurrency: 'GBP',
     retentionCode: 'UK_HMRC',
     boxInboxPath: '/ClaimIT/Inbox',
@@ -66,7 +66,7 @@ function buildSandboxOrgBase() {
   s.configured = true;
   s.entityId = 'ENT-UK-01';
   s.entityName = 'Acme Enterprise Research Ltd';
-  s.fromEmail = 'claimIT Finance <expenses@onboarding.resend.dev>';
+  s.fromEmail = 'claimIT Finance <onboarding@resend.dev>';
   s.personas = [
     { id: 'acct-alex', name: 'Alex Rivera', email: 'alex.rivera@acme-enterprise.io', title: 'Principal Engineer', department: 'Platform Engineering', costCentre: 'ENG-PLAT', status: 'active', roles: ['employee'] },
     { id: 'acct-samira', name: 'Samira Patel', email: 'samira.patel@acme-enterprise.io', title: 'VP Engineering', department: 'Platform Engineering', costCentre: 'ENG-PLAT', status: 'active', roles: ['employee', 'approver'] },
@@ -193,7 +193,7 @@ export class ClaimITAgentOrchestrator {
     if (!this.state.addresses) this.state.addresses = {};
     if (!this.state.onboardingInvites) this.state.onboardingInvites = [];
     if (this.state.configured === undefined) this.state.configured = (this.state.personas?.length || 0) > 0;
-    if (!this.state.fromEmail) this.state.fromEmail = 'expenses@onboarding.resend.dev';
+    if (!this.state.fromEmail || this.state.fromEmail.includes('expenses@onboarding.resend.dev')) this.state.fromEmail = 'claimIT Finance <onboarding@resend.dev>';
     if (!saved) this.persist();
   }
 
@@ -229,7 +229,7 @@ export class ClaimITAgentOrchestrator {
     fresh.entityName = entityName;
     fresh.baseCurrency = baseCurrency;
     fresh.retentionCode = retentionCode;
-    fresh.fromEmail = String(payload.fromEmail || `Finance <expenses@onboarding.resend.dev>`).trim();
+    fresh.fromEmail = String(payload.fromEmail || 'claimIT Finance <onboarding@resend.dev>').trim();
     fresh.boxInboxPath = String(payload.boxInboxPath || '/ClaimIT/Inbox').trim();
     fresh.boxArchivePath = String(payload.boxArchivePath || '/ClaimIT/Approved').trim();
 

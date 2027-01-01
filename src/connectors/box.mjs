@@ -194,24 +194,29 @@ export class BoxConnector {
   async archiveEvidencePacket({ claimId, filename, pdfBytes, metadata = {} }) {
     const checksum = computeDeterministicChecksum(`${claimId}:${filename}:${pdfBytes?.length ?? 0}`);
     const folderPath = `/ClaimIT/Approved/${new Date().toISOString().slice(0, 7)}`;
+    const safeBytes = Buffer.isBuffer(pdfBytes) ? pdfBytes : Buffer.from(pdfBytes || `claimIT Evidence Packet ${claimId}`, 'utf8');
+    const uniqueName = filename.replace(/(\.[^.]+)$/, `-${checksum.slice(0, 6)}$1`);
+
+    // Exact Fly.io Box Sprites Gateway multipart upload spec:
+    // POST /upload/files/content — `attributes` MUST precede `file`
+    const form = new FormData();
+    form.append('attributes', JSON.stringify({ name: uniqueName, parent: { id: this.approvedFolderId } }));
+    const mime = /\.csv$/i.test(uniqueName) ? 'text/csv' : 'application/pdf';
+    form.append('file', new Blob([safeBytes], { type: mime }), uniqueName);
 
     const res = await this.gateway.call(
       'box',
       {
         method: 'POST',
-        path: `/2.0/files/content`,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          attributes: { name: filename, parent: { id: this.approvedFolderId } },
-          metadata: { ...metadata, claimId, checksum }
-        }),
-        summary: `Archive merged Evidence Packet ${filename} to Box ${folderPath}`
+        path: `/upload/files/content`,
+        body: form,
+        summary: `Upload ${uniqueName} to Box via /upload/files/content`
       },
       async () => ({
         entries: [{
           id: `box_pkt_${checksum.slice(0, 10)}`,
-          name: filename,
-          path: `${folderPath}/${filename}`,
+          name: uniqueName,
+          path: `${folderPath}/${uniqueName}`,
           sha1: checksum.slice(0, 40),
           sharedLink: `https://app.box.com/s/claimit-${checksum.slice(0, 12)}`
         }]

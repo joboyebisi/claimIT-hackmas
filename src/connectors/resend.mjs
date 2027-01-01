@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 export class ResendEmailConnector {
-  constructor(gateway, { defaultFrom = 'claimIT Finance <expenses@onboarding.resend.dev>' } = {}) {
+  constructor(gateway, { defaultFrom = 'claimIT Finance <onboarding@resend.dev>' } = {}) {
     this.gateway = gateway;
     this.defaultFrom = process.env.CLAIMIT_FROM_EMAIL || defaultFrom;
   }

@@ -53,10 +53,10 @@ export const CONNECTOR_CATALOG = Object.freeze([
     id: 'workos',
     displayName: 'WorkOS',
     category: 'Directory Sync & Audit',
-    authKind: 'Enterprise SSO / API',
+    authKind: 'Custom API (api.workos.com)',
     envOverride: 'SPRITE_GATEWAY_WORKOS_URL',
     defaultGatewayHint: 'http://sprite.internal/v1/gateway/workos/default',
-    defaultSetupUrl: 'https://fly.io/dashboard/job-oyebisi/sprites',
+    defaultSetupUrl: 'https://fly.io/dashboard/job-oyebisi/sprites/connectors/new?type=custom_api&sprite=claimit-hackmas',
     role: 'Org-chart manager auto-routing, least-privilege RBAC group sync, Separation of Duties, and immutable compliance audit log streaming.'
   },
   {
@@ -118,6 +118,25 @@ export class SpriteConnectorGateway {
         };
         this.statusCache.set(providerId, record);
         return record;
+      }
+      // For WorkOS (or any provider configured via Fly.io Custom API), inspect `connectors list` for matching upstream_host
+      if (providerId === 'workos') {
+        try {
+          const { stdout: listOut } = await execFileAsync('sprite-env', ['connectors', 'list'], { timeout: 2500 });
+          const listed = JSON.parse(listOut.trim());
+          const matchConn = (listed?.connected || []).find(c => /workos/i.test(`${c.provider} ${c.display_name} ${c.upstream_host}`));
+          if (matchConn?.gateway_base_url) {
+            const record = {
+              ...meta, match: 'connected', mode: 'LIVE_GATEWAY',
+              gatewayBaseUrl: String(matchConn.gateway_base_url).replace(/\/+$/, ''),
+              connectionId: matchConn.id ?? 'custom',
+              setupUrl: meta.defaultSetupUrl,
+              secretsOnSprite: 0, checkedAt: new Date().toISOString()
+            };
+            this.statusCache.set(providerId, record);
+            return record;
+          }
+        } catch { /* ignore */ }
       }
       const record = {
         ...meta, match: parsed?.match ?? 'available', mode: 'SANDBOX_SIM',
@@ -217,12 +236,23 @@ export class SpriteConnectorGateway {
   async testConnection(providerId) {
     await this.discover(providerId);
     const probes = {
-      box: { method: 'GET', path: '/2.0/users/me', summary: 'Box connector health probe (/2.0/users/me)' },
-      resend: { method: 'GET', path: '/domains', summary: 'Resend connector health probe (/domains)' },
-      deepgram: { method: 'GET', path: '/v1/projects', summary: 'Deepgram connector health probe (/v1/projects)' },
-      pinecone: { method: 'GET', path: '/indexes', summary: 'Pinecone connector health probe (/indexes)' },
-      workos: { method: 'GET', path: '/organizations', summary: 'WorkOS connector health probe (/organizations)' },
-      gemini: { method: 'GET', path: '/v1beta/models', summary: 'Gemini connector health probe (/v1beta/models)' }
+      box: { method: 'GET', path: '/2.0/folders/0/items?limit=5', summary: 'Box live probe (GET /2.0/folders/0/items)' },
+      resend: {
+        method: 'POST', path: '/emails',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: 'claimIT Finance <onboarding@resend.dev>', to: ['delivered@resend.dev'], subject: 'claimIT Sprite Connector Health Check', text: 'Zero-secret Resend gateway verified from claimit-hackmas Sprite.' }),
+        summary: 'Resend live probe (POST /emails -> delivered@resend.dev)'
+      },
+      deepgram: {
+        method: 'POST', path: '/v1/speak?model=aura-2-thalia-en&encoding=linear16&container=wav',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'claimIT Deepgram connector live.' }),
+        parseAs: 'buffer',
+        summary: 'Deepgram Aura-2 live probe (POST /v1/speak)'
+      },
+      pinecone: { method: 'GET', path: '/indexes', summary: 'Pinecone live probe (GET /indexes)' },
+      workos: { method: 'GET', path: '/organizations?limit=1', summary: 'WorkOS live probe (GET /organizations)' },
+      gemini: { method: 'GET', path: '/v1beta/models', summary: 'Gemini live probe (GET /v1beta/models)' }
     };
     const probe = probes[providerId];
     if (!probe) throw new Error(`Unknown connector: ${providerId}`);
