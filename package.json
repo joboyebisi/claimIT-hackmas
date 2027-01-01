@@ -10,10 +10,12 @@
     "start": "node src/server.mjs",
     "dev": "node --watch src/server.mjs",
     "test": "node --test",
+    "demo:voice": "node scripts/generate-demo-voiceover.mjs",
     "connectors:check": "node scripts/setup-connectors.mjs",
     "sprite:deploy": "bash scripts/deploy-sprite.sh"
   },
   "dependencies": {
+    "@elevenlabs/elevenlabs-js": "^2.86.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438"
   }

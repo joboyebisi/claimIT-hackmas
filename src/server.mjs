@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+try { process.loadEnvFile?.('.env'); } catch { /* .env is optional; Fly.io Sprite uses zero-secret connectors */ }
+
 import { SpriteDatabase } from './db.mjs';
 import { ClaimITAgentOrchestrator } from './agent/orchestrator.mjs';
 import { renderGuestPortalHtml } from './guest-portal.mjs';

@@ -1,5 +1,7 @@
 node_modules/
 data/
+demo-audio/
+demo-video/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
